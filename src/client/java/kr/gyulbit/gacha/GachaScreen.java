@@ -408,8 +408,8 @@ public class GachaScreen extends Screen {
             g.fillGradient(bodyX + 1, barY - 14, bodyX + bodyW - 1, bodyY + bodyH - 1, 0x000D071B, 0xEE0D071B);
 
             String rateLine = isCash
-                    ? "§7확률  §f일반 55%  §8|  §b희귀 32%  §8|  §d영웅 11%  §8|  §6§l전설 2%"
-                    : "§7확률  §f일반 60%  §8|  §b희귀 30%  §8|  §d영웅 9%  §8|  §6§l전설 1%";
+                    ? "§7확률  §f일반 65%  §8|  §b희귀 29%  §8|  §d영웅 5.8%  §8|  §6§l전설 0.2%"
+                    : "§7확률  §f일반 70%  §8|  §b희귀 25%  §8|  §d영웅 4.9%  §8|  §6§l전설 0.1%";
             g.centeredText(this.font, rateLine, bodyX + bodyW / 2, barY + 2, 0xFFFFFFFF);
 
             int btnY = barY + 16;
@@ -458,16 +458,16 @@ public class GachaScreen extends Screen {
         drawBorder(g, x, y, w, h, 0xFF8B5CF6);
         g.centeredText(this.font, isCash ? "§d§l[캐시 프리미엄 소환 상세 확률표]" : "§6§l[소지금 보물 소환 상세 확률표]", x + w / 2, y + 8, 0xFFFFFFFF);
         if (!isCash) {
-            g.text(this.font, "§6[전설 1%] §f천상 플라이(30분) · 알레이/앵무새 펫 · 전설 보호권 · [성좌] 칭호", x + 10, y + 30, 0xFFFFFFFF, false);
-            g.text(this.font, "§d[영웅 9%] §f황금 플라이(10분) · 여우/고양이 펫 · 고급 보호권 · 2배 버프권", x + 10, y + 48, 0xFFFFFFFF, false);
-            g.text(this.font, "§b[희귀 30%] §f은빛 플라이(3분) · 늑대 펫 · 강화+10% 주문서 · 채광·농사 가속권", x + 10, y + 66, 0xFFFFFFFF, false);
-            g.text(this.font, "§7[일반 60%] §f하늘깃털 플라이(30초) · 경험치병24 · 황금당근16 · 페이백 3,500원", x + 10, y + 84, 0xFFFFFFFF, false);
+            g.text(this.font, "§6[전설 0.1%] §f천상 플라이(30분) · 알레이/앵무새 펫 · 전설 보호권 · [성좌] 칭호", x + 10, y + 30, 0xFFFFFFFF, false);
+            g.text(this.font, "§d[영웅 4.9%] §f황금 플라이(10분) · 여우/고양이 펫 · 고급 보호권 · 2배 버프권", x + 10, y + 48, 0xFFFFFFFF, false);
+            g.text(this.font, "§b[희귀 25%] §f은빛 플라이(3분) · 늑대 펫 · 강화+10% 주문서 · 채광·농사 가속권", x + 10, y + 66, 0xFFFFFFFF, false);
+            g.text(this.font, "§7[일반 70%] §f하늘깃털 플라이(30초) · 경험치병24 · 황금당근16 · 페이백 3,500원", x + 10, y + 84, 0xFFFFFFFF, false);
             g.text(this.font, "§b* 플라이는 오직 뽑기 전용! (내 건물·내 섬·주세/일세 농장 구역에서만 비행)", x + 10, y + 108, 0xFF7DD3FC, false);
         } else {
-            g.text(this.font, "§6[전설 2%] §f[신화] 귤빛 별빛 곡괭이 · 천상 플라이(30분) · [천상의 주인] 칭호", x + 10, y + 30, 0xFFFFFFFF, false);
-            g.text(this.font, "§d[영웅 11%] §f[영웅] 성좌 자수정 곡괭이 · 황금 플라이(10분) · 전설 보호권 · 칭호", x + 10, y + 48, 0xFFFFFFFF, false);
-            g.text(this.font, "§b[희귀 32%] §f은빛 플라이(3분) · 소환의 증표 8개 · 2배 버프권(30분) · 칭호", x + 10, y + 66, 0xFFFFFFFF, false);
-            g.text(this.font, "§7[일반 55%] §f하늘깃털 플라이(30초) · 소환의 증표 3개 · 가속권 · 보너스 2.5만원", x + 10, y + 84, 0xFFFFFFFF, false);
+            g.text(this.font, "§6[전설 0.2%] §f[신화] 귤빛 별빛 곡괭이 · 천상 플라이(30분) · [천상의 주인] 칭호", x + 10, y + 30, 0xFFFFFFFF, false);
+            g.text(this.font, "§d[영웅 5.8%] §f[영웅] 성좌 자수정 곡괭이 · 황금 플라이(10분) · 전설 보호권 · 칭호", x + 10, y + 48, 0xFFFFFFFF, false);
+            g.text(this.font, "§b[희귀 29%] §f은빛 플라이(3분) · 소환의 증표 8개 · 2배 버프권(30분) · 칭호", x + 10, y + 66, 0xFFFFFFFF, false);
+            g.text(this.font, "§7[일반 65%] §f하늘깃털 플라이(30초) · 소환의 증표 3개 · 가속권 · 보너스 2.5만원", x + 10, y + 84, 0xFFFFFFFF, false);
             g.text(this.font, "§e* 신화·영웅 곡괭이는 내구도 무제한/최상급 인챈트 + 채굴 성급함 버프!", x + 10, y + 108, 0xFFFDE68A, false);
         }
         drawGlossyButton(g, x + w / 2 - 48, y + h - 28, 96, 20, "§f닫기", 0xFF475569, 0xFF1E293B, 0xFF94A3B8, mx, my, () -> showRates = false);
