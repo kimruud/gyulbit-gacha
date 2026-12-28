@@ -1,11 +1,8 @@
 package kr.gyulbit.gacha;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Holder;
@@ -16,7 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class GyulbitGachaMod implements ClientModInitializer {
-    public static KeyMapping OPEN_GACHA_KEY;
     public static GachaScreen activeScreen = null;
 
     public static long playerMoney = 0;
@@ -28,20 +24,10 @@ public class GyulbitGachaMod implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        OPEN_GACHA_KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.gyulbitgacha.open",
-                InputConstants.Type.KEYBOARD,
-                InputConstants.KEY_G,
-                KeyMapping.Category.MISC
-        ));
-
+        // 별도 단축키 없이 서버 Shift+F 메뉴 / /뽑기 명령어로만 열림 (키 충돌 방지)
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null) {
                 activeScreen = null;
-                return;
-            }
-            while (OPEN_GACHA_KEY.consumeClick()) {
-                sendServerCommand("뽑기모드열기");
             }
         });
 
