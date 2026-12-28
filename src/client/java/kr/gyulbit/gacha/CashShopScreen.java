@@ -9,7 +9,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Util;
 
-import java.net.URI;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -449,9 +448,7 @@ public class CashShopScreen extends Screen {
         int chargeX = closeX - chargeW - 5;
         drawPillButton(g, TEX_BTN_GREEN, chargeX, topBtnY, chargeW, 21, "§f§l+ 캐시충전", mouseX, mouseY, () -> {
             GyulbitGachaMod.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f, 1.25f);
-            try {
-                Util.getPlatform().openUri(URI.create(STORE_URL));
-            } catch (Exception ignored) {}
+            openBrowserUrl(STORE_URL);
             if (this.minecraft != null && this.minecraft.keyboardHandler != null) {
                 this.minecraft.keyboardHandler.setClipboard(STORE_URL);
             }
@@ -914,6 +911,19 @@ public class CashShopScreen extends Screen {
             out = out.substring(0, out.length() - 1);
         }
         return out + "..";
+    }
+
+    private static void openBrowserUrl(String url) {
+        try {
+            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+            if (os.contains("win")) {
+                new ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start();
+            } else if (os.contains("mac")) {
+                new ProcessBuilder("open", url).start();
+            } else {
+                new ProcessBuilder("xdg-open", url).start();
+            }
+        } catch (Exception ignored) {}
     }
 
     private static String fmt(long v) {
