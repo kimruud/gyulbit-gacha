@@ -6,10 +6,8 @@ import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Holder;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.Util;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -64,27 +62,11 @@ public class GyulbitGachaMod implements ClientModInitializer {
     public static int questTotalCleared = 0;
     public static int questActiveCount = 0;
 
-    // 로딩 화면 종료 전 채팅·팝업 완전 차단 방패
+    // 로딩 화면 종료 전 채팅·팝업 완전 차단 방패 (MC 26.3 안전 틱 카운터 방식)
     private static boolean clientReadySent = false;
-    private static long worldEnteredMs = 0;
-    private static long overlayClearSinceMs = 0;
-    private static final List<Component> bufferedChatDuringLoad = new ArrayList<>();
+    private static int inWorldTicks = 0;
 
     public record PullItem(String tier, String name, String quote, boolean isNew, String badge) {}
-
-    private static boolean isLoadingActive(Minecraft mc) {
-        if (mc == null || mc.player == null) return true;
-        if (mc.getOverlay() != null) return true;
-        if (mc.screen != null) {
-            String cn = mc.screen.getClass().getSimpleName();
-            if (cn.contains("Loading") || cn.contains("Connect") || cn.contains("Progress")
-                    || cn.contains("Drippy") || cn.contains("Receiving") || cn.contains("Joining")
-                    || cn.contains("GenericMessage")) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     @Override
     public void onInitializeClient() {
@@ -98,35 +80,16 @@ public class GyulbitGachaMod implements ClientModInitializer {
                 activeQuestScreen = null;
                 activeManualScreen = null;
                 clientReadySent = false;
-                worldEnteredMs = 0;
-                overlayClearSinceMs = 0;
-                bufferedChatDuringLoad.clear();
+                inWorldTicks = 0;
                 return;
             }
 
-            long now = Util.getMillis();
-            if (worldEnteredMs == 0) {
-                worldEnteredMs = now;
-            }
-
             if (!clientReadySent) {
-                if (isLoadingActive(client)) {
-                    overlayClearSinceMs = 0;
-                } else {
-                    if (overlayClearSinceMs == 0) {
-                        overlayClearSinceMs = now;
-                    }
-                    // 로딩 오버레이가 완전히 사라진 뒤 0.65초 안정화 후 채팅·출첵 일괄 해제
-                    if (now - overlayClearSinceMs >= 650) {
-                        clientReadySent = true;
-                        if (!bufferedChatDuringLoad.isEmpty() && client.gui != null && client.gui.getChat() != null) {
-                            for (Component c : bufferedChatDuringLoad) {
-                                client.gui.getChat().addMessage(c);
-                            }
-                            bufferedChatDuringLoad.clear();
-                        }
-                        sendServerCommand("gyul_client_ready");
-                    }
+                inWorldTicks++;
+                // 월드 진입 및 로딩 화면 종료 후 약 2.5초(50틱) 안정화 시점에 채팅·출첵 일괄 해제
+                if (inWorldTicks >= 50) {
+                    clientReadySent = true;
+                    sendServerCommand("gyul_client_ready");
                 }
             }
         });
@@ -210,12 +173,8 @@ public class GyulbitGachaMod implements ClientModInitializer {
                 return false;
             }
 
-            // 로딩 화면 진행 중에는 일반 채팅창 출력을 보류(완전 숨김)하고 로딩 끝난 뒤 표시
-            Minecraft mc = Minecraft.getInstance();
-            if (!clientReadySent || isLoadingActive(mc)) {
-                if (bufferedChatDuringLoad.size() < 35) {
-                    bufferedChatDuringLoad.add(message);
-                }
+            // 로딩 화면 진행 중에는 일반 채팅창 출력 완전 차단 (로딩 완료 후 정상 표시)
+            if (!clientReadySent) {
                 return false;
             }
 
