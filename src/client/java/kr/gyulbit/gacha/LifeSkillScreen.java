@@ -135,7 +135,7 @@ public class LifeSkillScreen extends Screen {
         int closeX = px + panelW - 34;
         boolean closeHov = mouseX >= closeX && mouseX <= closeX + 24 && mouseY >= py - 32 && mouseY <= py - 12;
         GyulUiKit.drawPillButton(g, this.font, closeX, py - 32, 24, 20, "✕", 0xFF991B1B, 0xFF7F1D1D, 0xFFEF4444, closeHov, true);
-        hits.add(new GyulUiKit.HitRect(closeX, py - 32, 24, 20, "close"));
+        { final String _act = "close"; hits.add(new GyulUiKit.HitRect(closeX, py - 32, 24, 20, () -> handleAction(_act))); }
 
         // 3. 좌측 2x3 엠블럼 그리드 / 우측 상세 도감
         int leftW = (int) (panelW * 0.56f);
@@ -186,7 +186,7 @@ public class LifeSkillScreen extends Screen {
             String xpTxt = GyulUiKit.fmt(s.xp()) + " / " + GyulUiKit.fmt(s.needXp()) + " XP";
             g.text(this.font, xpTxt, cx + 10, barY - 10, 0xFF94A3B8, false);
 
-            hits.add(new GyulUiKit.HitRect(cx, cy, cardW, cardH, "sel:" + s.key()));
+            { final String _act = "sel:" + s.key(); hits.add(new GyulUiKit.HitRect(cx, cy, cardW, cardH, () -> handleAction(_act))); }
         }
 
         // 4. 우측 상세 도감 패널
@@ -231,7 +231,7 @@ public class LifeSkillScreen extends Screen {
             int bw = rightW - 28;
             boolean h1 = mouseX >= rightX + 14 && mouseX <= rightX + 14 + bw && mouseY >= btnY && mouseY <= btnY + 32;
             GyulUiKit.drawPillButton(g, this.font, rightX + 14, btnY, bw, 32, "✨ 생활 패시브 버프 즉시 적용", 0xFF059669, 0xFF047857, 0xFF4ADE80, h1, true);
-            hits.add(new GyulUiKit.HitRect(rightX + 14, btnY, bw, 32, "buff:" + sel.key()));
+            { final String _act = "buff:" + sel.key(); hits.add(new GyulUiKit.HitRect(rightX + 14, btnY, bw, 32, () -> handleAction(_act))); }
 
             int btnY2 = btnY + 40;
             String quickLabel = "cooking".equals(sel.key()) ? "🍲 특제 요리 주방 바로 열기"
@@ -240,7 +240,7 @@ public class LifeSkillScreen extends Screen {
                     : ("craft".equals(sel.key()) ? "open:bs" : "refresh");
             boolean h2 = mouseX >= rightX + 14 && mouseX <= rightX + 14 + bw && mouseY >= btnY2 && mouseY <= btnY2 + 28;
             GyulUiKit.drawPillButton(g, this.font, rightX + 14, btnY2, bw, 28, quickLabel, 0xFF2563EB, 0xFF1E3A8A, 0xFF60A5FA, h2, true);
-            hits.add(new GyulUiKit.HitRect(rightX + 14, btnY2, bw, 28, quickAct));
+            { final String _act = quickAct; hits.add(new GyulUiKit.HitRect(rightX + 14, btnY2, bw, 28, () -> handleAction(_act))); }
         }
 
         GyulUiKit.updateAndDrawBurst(g, particles, dt);
@@ -253,7 +253,7 @@ public class LifeSkillScreen extends Screen {
         double my = event.y();
         for (GyulUiKit.HitRect h : hits) {
             if (h.contains(mx, my)) {
-                handleAction(h.action());
+                h.action().run();
                 return true;
             }
         }

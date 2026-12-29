@@ -193,7 +193,7 @@ public class RealEstateScreen extends Screen {
         int closeX = px + panelW - 34;
         boolean closeHov = mouseX >= closeX && mouseX <= closeX + 24 && mouseY >= py - 32 && mouseY <= py - 12;
         GyulUiKit.drawPillButton(g, this.font, closeX, py - 32, 24, 20, "✕", 0xFF991B1B, 0xFF7F1D1D, 0xFFEF4444, closeHov, true);
-        hits.add(new GyulUiKit.HitRect(closeX, py - 32, 24, 20, "close"));
+        { final String _act = "close"; hits.add(new GyulUiKit.HitRect(closeX, py - 32, 24, 20, () -> handleAction(_act))); }
 
         // 3. 상단 3개 탭
         int tabY = py + 2;
@@ -209,14 +209,14 @@ public class RealEstateScreen extends Screen {
             boolean sel = tabs[i][0].equals(activeTab);
             boolean hov = mouseX >= tx && mouseX <= tx + tabW && mouseY >= tabY && mouseY <= tabY + tabH;
             GyulUiKit.drawTabPill(g, this.font, tx, tabY, tabW, tabH, tabs[i][1], 0x34D399, sel, hov);
-            hits.add(new GyulUiKit.HitRect(tx, tabY, tabW, tabH, "tab:" + tabs[i][0]));
+            { final String _act = "tab:" + tabs[i][0]; hits.add(new GyulUiKit.HitRect(tx, tabY, tabW, tabH, () -> handleAction(_act))); }
         }
 
         // 새로고침 버튼
         int refX = px + panelW - 92;
         boolean refHov = mouseX >= refX && mouseX <= refX + 86 && mouseY >= tabY && mouseY <= tabY + tabH;
         GyulUiKit.drawPillButton(g, this.font, refX, tabY, 86, tabH, "🔄 새로고침", 0xFF1F2937, 0xFF111827, 0xFF64748B, refHov, true);
-        hits.add(new GyulUiKit.HitRect(refX, tabY, 86, tabH, "refresh"));
+        { final String _act = "refresh"; hits.add(new GyulUiKit.HitRect(refX, tabY, 86, tabH, () -> handleAction(_act))); }
 
         // 4. 본문 좌/우 분할
         int bodyY = py + 36;
@@ -280,7 +280,7 @@ public class RealEstateScreen extends Screen {
                 g.text(this.font, GyulUiKit.trimFit(this.font, line2, cw - iconSize - 26), tx, cy + cardH - 17,
                         e.overdue() ? 0xFFFCA5A5 : 0xFFA7F3D0, false);
 
-                hits.add(new GyulUiKit.HitRect(cx, cy, cw, cardH, "sel:" + e.id()));
+                { final String _act = "sel:" + e.id(); hits.add(new GyulUiKit.HitRect(cx, cy, cw, cardH, () -> handleAction(_act))); }
             }
 
             // 페이지네이션
@@ -289,8 +289,8 @@ public class RealEstateScreen extends Screen {
             boolean nextHov = mouseX >= px + leftW - 74 && mouseX <= px + leftW - 14 && mouseY >= navY && mouseY <= navY + 22;
             GyulUiKit.drawPillButton(g, this.font, px + 14, navY, 60, 22, "◀ 이전", 0xFF1F2937, 0xFF111827, 0xFF475569, prevHov, page > 0);
             GyulUiKit.drawPillButton(g, this.font, px + leftW - 74, navY, 60, 22, "다음 ▶", 0xFF1F2937, 0xFF111827, 0xFF475569, nextHov, page < totalPages - 1);
-            if (page > 0) hits.add(new GyulUiKit.HitRect(px + 14, navY, 60, 22, "page:prev"));
-            if (page < totalPages - 1) hits.add(new GyulUiKit.HitRect(px + leftW - 74, navY, 60, 22, "page:next"));
+            if (page > 0) { final String _act = "page:prev"; hits.add(new GyulUiKit.HitRect(px + 14, navY, 60, 22, () -> handleAction(_act))); }
+            if (page < totalPages - 1) { final String _act = "page:next"; hits.add(new GyulUiKit.HitRect(px + leftW - 74, navY, 60, 22, () -> handleAction(_act))); }
             g.centeredText(this.font, (page + 1) + " / " + totalPages + " (" + filtered.size() + "건)", px + leftW / 2, navY + 7, 0xFFE2E8F0);
         }
 
@@ -328,36 +328,36 @@ public class RealEstateScreen extends Screen {
                 int bw = rightW - 28;
                 boolean h1 = mouseX >= rightX + 14 && mouseX <= rightX + 14 + bw && mouseY >= by && mouseY <= by + 30;
                 GyulUiKit.drawPillButton(g, this.font, rightX + 14, by, bw, 30, "✨ 구역 경계선 빛기둥 표시", 0xFF059669, 0xFF047857, 0xFF34D399, h1, true);
-                hits.add(new GyulUiKit.HitRect(rightX + 14, by, bw, 30, "act:highlight:" + sel.id()));
+                { final String _act = "act:highlight:" + sel.id(); hits.add(new GyulUiKit.HitRect(rightX + 14, by, bw, 30, () -> handleAction(_act))); }
 
                 int by2 = by + 38;
                 String extLabel = sel.overdue() ? "💰 연체금 즉시 납부하기" : "⏳ 임대 기간 1일 연장하기";
                 boolean canExt = sel.overdue() || sel.dailyPrice() > 0;
                 boolean h2 = mouseX >= rightX + 14 && mouseX <= rightX + 14 + bw && mouseY >= by2 && mouseY <= by2 + 30;
                 GyulUiKit.drawPillButton(g, this.font, rightX + 14, by2, bw, 30, extLabel, 0xFFD97706, 0xFFB45309, 0xFFFBBF24, h2, canExt);
-                if (canExt) hits.add(new GyulUiKit.HitRect(rightX + 14, by2, bw, 30, "act:extend:" + sel.id()));
+                if (canExt) { final String _act = "act:extend:" + sel.id(); hits.add(new GyulUiKit.HitRect(rightX + 14, by2, bw, 30, () -> handleAction(_act))); }
 
                 int by3 = by2 + 38;
                 int halfW = (bw - 8) / 2;
                 boolean h3 = mouseX >= rightX + 14 && mouseX <= rightX + 14 + halfW && mouseY >= by3 && mouseY <= by3 + 28;
                 GyulUiKit.drawPillButton(g, this.font, rightX + 14, by3, halfW, 28, "🔑 초대 관리", 0xFF2563EB, 0xFF1D4ED8, 0xFF60A5FA, h3, true);
-                hits.add(new GyulUiKit.HitRect(rightX + 14, by3, halfW, 28, "tab:invite"));
+                { final String _act = "tab:invite"; hits.add(new GyulUiKit.HitRect(rightX + 14, by3, halfW, 28, () -> handleAction(_act))); }
 
                 int bx4 = rightX + 14 + halfW + 8;
                 boolean h4 = mouseX >= bx4 && mouseX <= bx4 + halfW && mouseY >= by3 && mouseY <= by3 + 28;
                 GyulUiKit.drawPillButton(g, this.font, bx4, by3, halfW, 28, "📄 해지/반납", 0xFFB91C1C, 0xFF991B1B, 0xFFEF4444, h4, true);
-                hits.add(new GyulUiKit.HitRect(bx4, by3, halfW, 28, "act:sell:" + sel.id()));
+                { final String _act = "act:sell:" + sel.id(); hits.add(new GyulUiKit.HitRect(bx4, by3, halfW, 28, () -> handleAction(_act))); }
             } else if ("market".equals(activeTab)) {
                 int by = bodyY + 234;
                 int bw = rightW - 28;
                 boolean h1 = mouseX >= rightX + 14 && mouseX <= rightX + 14 + bw && mouseY >= by && mouseY <= by + 34;
                 GyulUiKit.drawPillButton(g, this.font, rightX + 14, by, bw, 34, "🏡 이 부지 즉시 분양 · 계약하기", 0xFF059669, 0xFF047857, 0xFF34D399, h1, true);
-                hits.add(new GyulUiKit.HitRect(rightX + 14, by, bw, 34, "act:buy:" + sel.id()));
+                { final String _act = "act:buy:" + sel.id(); hits.add(new GyulUiKit.HitRect(rightX + 14, by, bw, 34, () -> handleAction(_act))); }
 
                 int by2 = by + 44;
                 boolean h2 = mouseX >= rightX + 14 && mouseX <= rightX + 14 + bw && mouseY >= by2 && mouseY <= by2 + 30;
                 GyulUiKit.drawPillButton(g, this.font, rightX + 14, by2, bw, 30, "📍 매물 현장으로 구경가기", 0xFF2563EB, 0xFF1D4ED8, 0xFF60A5FA, h2, true);
-                hits.add(new GyulUiKit.HitRect(rightX + 14, by2, bw, 30, "act:tp:" + sel.id()));
+                { final String _act = "act:tp:" + sel.id(); hits.add(new GyulUiKit.HitRect(rightX + 14, by2, bw, 30, () -> handleAction(_act))); }
             } else {
                 // invite tab
                 g.text(this.font, "함께 사용할 친구 닉네임 (한글/영문 모두 가능)", rightX + 18, bodyY + 216, 0xFF6EE7B7, true);
@@ -366,12 +366,12 @@ public class RealEstateScreen extends Screen {
                 int halfW = (bw - 8) / 2;
                 boolean h1 = mouseX >= rightX + 14 && mouseX <= rightX + 14 + halfW && mouseY >= by && mouseY <= by + 30;
                 GyulUiKit.drawPillButton(g, this.font, rightX + 14, by, halfW, 30, "➕ 닉네임 초대", 0xFF059669, 0xFF047857, 0xFF34D399, h1, true);
-                hits.add(new GyulUiKit.HitRect(rightX + 14, by, halfW, 30, "act:invite:" + sel.id()));
+                { final String _act = "act:invite:" + sel.id(); hits.add(new GyulUiKit.HitRect(rightX + 14, by, halfW, 30, () -> handleAction(_act))); }
 
                 int bx2 = rightX + 14 + halfW + 8;
                 boolean h2 = mouseX >= bx2 && mouseX <= bx2 + halfW && mouseY >= by && mouseY <= by + 30;
                 GyulUiKit.drawPillButton(g, this.font, bx2, by, halfW, 30, "➖ 권한 추방", 0xFFB91C1C, 0xFF991B1B, 0xFFEF4444, h2, true);
-                hits.add(new GyulUiKit.HitRect(bx2, by, halfW, 30, "act:kick:" + sel.id()));
+                { final String _act = "act:kick:" + sel.id(); hits.add(new GyulUiKit.HitRect(bx2, by, halfW, 30, () -> handleAction(_act))); }
             }
         } else {
             g.centeredText(this.font, "좌측 목록에서 부지를 선택하세요", rightX + rightW / 2, bodyY + bodyH / 2, 0xFF94A3B8);
@@ -390,7 +390,7 @@ public class RealEstateScreen extends Screen {
         double my = event.y();
         for (GyulUiKit.HitRect h : hits) {
             if (h.contains(mx, my)) {
-                handleAction(h.action());
+                h.action().run();
                 return true;
             }
         }
