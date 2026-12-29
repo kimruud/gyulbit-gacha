@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 귤빛마을 RPG 대장간 · 마력 강화 UI (인벤토리 자동 필터 선택 + 실제 아이템 3.5배 연출 + 망치질/마법오오라/폭죽/TNT폭발)
+ * 귤빛마을 AAA RPG 대장간 · 마력 강화 UI (고퀄 모루/망치/마법진/폭발 스프라이트 + 실제 아이템 3.5배 연출)
  */
 public class BlacksmithScreen extends Screen {
     public record GearEntry(
@@ -37,8 +37,10 @@ public class BlacksmithScreen extends Screen {
     ) {}
 
     private static final Identifier TEX_BG = GyulUiKit.tex("bg_blacksmith.png");
-    private static final Identifier ICON_ANVIL = GyulUiKit.tex("icon_p2_anvil.png");
-    private static final Identifier ICON_CRYSTAL = GyulUiKit.tex("icon_p2_crystal.png");
+    private static final Identifier FX_ANVIL = GyulUiKit.tex("fx_forge_anvil.png");
+    private static final Identifier FX_HAMMER = GyulUiKit.tex("fx_forge_hammer.png");
+    private static final Identifier FX_MAGIC = GyulUiKit.tex("fx_magic_circle.png");
+    private static final Identifier FX_BLAST = GyulUiKit.tex("fx_tnt_blast.png");
 
     private final List<GearEntry> gearList = new ArrayList<>();
     private final List<GyulUiKit.HitRect> hits = new ArrayList<>();
@@ -60,8 +62,8 @@ public class BlacksmithScreen extends Screen {
     private int animStrikes = 0;
     private float shakePower = 0f;
 
-    // 결과 연출 (폭죽 / TNT 폭발)
-    private int resultFxType = 0; // 0=none, 1=firework(success), 2=tnt_fail, 3=tnt_break
+    // 결과 연출 (1=폭죽 성공, 2=폭발 실패/하락, 3=대폭발 파괴)
+    private int resultFxType = 0;
     private long resultFxStartMs = 0;
     private int fireworkWave = 0;
 
@@ -84,24 +86,22 @@ public class BlacksmithScreen extends Screen {
         if (toast != null && !toast.isEmpty()) showToast(toast, isErr);
 
         if (resultCode == 1) {
-            // 성공: 폭죽 대폭발 연출!
             resultFxType = 1;
             resultFxStartMs = Util.getMillis();
             fireworkWave = 0;
-            shakePower = 4f;
+            shakePower = 4.5f;
             int[] pal1 = {0xFDE047, 0x38BDF8, 0xF472B6, 0x4ADE80, 0xFFFFFF};
-            GyulUiKit.spawnBurst(particles, this.width * 0.5f, this.height * 0.34f, 80, pal1);
+            GyulUiKit.spawnBurst(particles, this.width * 0.5f, this.height * 0.34f, 88, pal1);
             GyulbitGachaMod.playSound(SoundEvents.FIREWORK_ROCKET_BLAST, 0.9f, 1.05f);
             GyulbitGachaMod.playSound(SoundEvents.FIREWORK_ROCKET_TWINKLE, 0.85f, 1.2f);
             GyulbitGachaMod.playSound(SoundEvents.PLAYER_LEVELUP, 0.7f, 1.35f);
         } else if (resultCode == 2 || resultCode == 3) {
-            // 실패/하락/파괴: TNT 폭발 연출!
             resultFxType = resultCode;
             resultFxStartMs = Util.getMillis();
-            shakePower = (resultCode == 3) ? 14f : 9f;
-            int[] tntPal = {0xEF4444, 0xF97316, 0xFACC15, 0x475569, 0x1E293B};
-            GyulUiKit.spawnBurst(particles, this.width * 0.5f, this.height * 0.36f, resultCode == 3 ? 110 : 70, tntPal);
-            GyulbitGachaMod.playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.85f, resultCode == 3 ? 0.75f : 1.0f);
+            shakePower = (resultCode == 3) ? 15f : 10f;
+            int[] blastPal = {0xEF4444, 0xF97316, 0xFACC15, 0x64748B, 0x1E293B};
+            GyulUiKit.spawnBurst(particles, this.width * 0.5f, this.height * 0.36f, resultCode == 3 ? 115 : 75, blastPal);
+            GyulbitGachaMod.playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.9f, resultCode == 3 ? 0.75f : 1.0f);
         }
     }
 
@@ -115,7 +115,8 @@ public class BlacksmithScreen extends Screen {
         List<GearEntry> out = new ArrayList<>();
         for (GearEntry e : gearList) {
             if ("enhance".equals(activeTab)) {
-                if (e.canEnhance() || !"-".equals(e.enhCat())) out.add(e);
+                // 무기·도구·방어구 등 실제 강화 가능 장비만 표시
+                if (e.canEnhance() || e.enhLevel() > 0) out.add(e);
             } else {
                 if (e.canRepair() || e.maxDur() > 0) out.add(e);
             }
@@ -183,18 +184,18 @@ public class BlacksmithScreen extends Screen {
         if (shakePower > 0.1f) shakePower *= Math.pow(0.03, dt);
         else shakePower = 0f;
 
-        // 폭죽 연속 웨이브 연출
+        // 폭죽 연속 웨이브
         if (resultFxType == 1) {
             long elapsed = now - resultFxStartMs;
-            if (fireworkWave == 0 && elapsed > 320) {
+            if (fireworkWave == 0 && elapsed > 300) {
                 fireworkWave = 1;
                 int[] pal2 = {0x38BDF8, 0xA855F7, 0xFDE047, 0xFFFFFF};
-                GyulUiKit.spawnBurst(particles, this.width * 0.36f, this.height * 0.28f, 55, pal2);
+                GyulUiKit.spawnBurst(particles, this.width * 0.35f, this.height * 0.27f, 60, pal2);
                 GyulbitGachaMod.playSound(SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, 0.75f, 1.25f);
-            } else if (fireworkWave == 1 && elapsed > 680) {
+            } else if (fireworkWave == 1 && elapsed > 640) {
                 fireworkWave = 2;
                 int[] pal3 = {0x4ADE80, 0xFB923C, 0xF472B6, 0xFEF08A};
-                GyulUiKit.spawnBurst(particles, this.width * 0.64f, this.height * 0.29f, 60, pal3);
+                GyulUiKit.spawnBurst(particles, this.width * 0.65f, this.height * 0.28f, 65, pal3);
                 GyulbitGachaMod.playSound(SoundEvents.FIREWORK_ROCKET_TWINKLE, 0.8f, 1.35f);
             }
             if (elapsed > 2200) resultFxType = 0;
@@ -202,17 +203,17 @@ public class BlacksmithScreen extends Screen {
             resultFxType = 0;
         }
 
-        // 진행 중 애니메이션 업데이트
+        // 진행 중 애니메이션
         float animProg = 0f;
         if ("repair".equals(animMode)) {
             animProg = Math.min(1f, (now - animStartMs) / 2600f);
             int expectedStrikes = animProg >= 0.82f ? 3 : (animProg >= 0.50f ? 2 : (animProg >= 0.18f ? 1 : 0));
             if (expectedStrikes > animStrikes) {
                 animStrikes = expectedStrikes;
-                shakePower = 6.5f;
-                int[] spark = {0xFDE047, 0xFB923C, 0xF97316, 0xFFFFFF};
-                GyulUiKit.spawnBurst(particles, this.width * 0.5f, this.height * 0.37f, 36, spark);
-                GyulbitGachaMod.playSound(SoundEvents.ANVIL_USE, 0.85f, 0.95f + animStrikes * 0.12f);
+                shakePower = 7.5f;
+                int[] spark = {0xFEF08A, 0xFDE047, 0xFB923C, 0xF97316, 0xFFFFFF};
+                GyulUiKit.spawnBurst(particles, this.width * 0.5f, this.height * 0.36f, 44, spark);
+                GyulbitGachaMod.playSound(SoundEvents.ANVIL_USE, 0.88f, 0.95f + animStrikes * 0.12f);
             }
             if (animProg >= 1f) {
                 int sl = animSlot;
@@ -222,12 +223,12 @@ public class BlacksmithScreen extends Screen {
             }
         } else if ("enhance".equals(animMode)) {
             animProg = Math.min(1f, (now - animStartMs) / 2800f);
-            if ((now - animStartMs) / 110 > animStrikes) {
-                animStrikes = (int) ((now - animStartMs) / 110);
+            if ((now - animStartMs) / 95 > animStrikes) {
+                animStrikes = (int) ((now - animStartMs) / 95);
                 int[] magic = {0xC084FC, 0x38BDF8, 0xF472B6, 0xFDE047};
-                GyulUiKit.spawnBurst(particles, this.width * 0.5f, this.height * 0.36f, 9, magic);
+                GyulUiKit.spawnBurst(particles, this.width * 0.5f, this.height * 0.35f, 10, magic);
                 if (animStrikes % 4 == 0) {
-                    GyulbitGachaMod.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.55f, 0.95f + animProg * 0.7f);
+                    GyulbitGachaMod.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.55f, 0.95f + animProg * 0.75f);
                 }
             }
             if (animProg >= 1f) {
@@ -289,7 +290,7 @@ public class BlacksmithScreen extends Screen {
             }));
         }
 
-        // 4. 메인 스테이지 패널 (상단 72%) + 하단 인벤토리 선택 바 (하단 28%)
+        // 4. 메인 스테이지 패널 + 하단 인벤토리 선택 바
         int stageY = py + 34;
         int invBarH = 92;
         int stageH = panelH - 34 - invBarH - 8;
@@ -299,38 +300,37 @@ public class BlacksmithScreen extends Screen {
         int centerX = px + panelW / 2;
         int centerY = stageY + 76;
 
-        // 5. 중앙 실제 장비 + 마법 오오라 / 망치질 / TNT 폭발 연출
+        // 5. AAA RPG 중앙 스테이지 연출
         drawCenterStage(g, sel, centerX, centerY, t, animProg, now);
 
         if (sel != null) {
-            g.centeredText(this.font, "✦ " + sel.name() + " ✦", centerX, stageY + 132, 0xFFFDE68A);
+            g.centeredText(this.font, "✦ " + sel.name() + " ✦", centerX, stageY + 136, 0xFFFDE68A);
 
             if (!animMode.isEmpty()) {
                 int barW = Math.min(460, panelW - 80);
                 int barX = centerX - barW / 2;
-                int barY = stageY + 178;
+                int barY = stageY + 180;
                 String msg = "repair".equals(animMode)
                         ? "🔨 모루 위에서 망치로 장비를 벼리는 중... (" + animStrikes + "/3 깡!)"
-                        : "⚡ 고대 마력 오오라를 장비에 주입하는 중...";
-                g.centeredText(this.font, msg, centerX, stageY + 158, "repair".equals(animMode) ? 0xFFFDBA74 : 0xFFE879F9);
+                        : "⚡ 고대 마법진의 마력을 장비에 주입하는 중...";
+                g.centeredText(this.font, msg, centerX, stageY + 160, "repair".equals(animMode) ? 0xFFFDBA74 : 0xFFE879F9);
                 GyulUiKit.drawProgressBar(g, barX, barY, barW, 14, animProg,
                         "repair".equals(animMode) ? 0xFFF97316 : 0xFFA855F7, 0xFFFDE047, 0xAA0B070C);
                 g.centeredText(this.font, (int) (animProg * 100) + "%", centerX, barY + 3, 0xFFFFFFFF);
             } else if (!isEnh) {
-                // 수리 정보 & 3단계 버튼
                 String durLine = sel.maxDur() > 0
                         ? "등급: " + sel.tierLabel() + "  |  내구도: " + sel.curDur() + " / " + sel.maxDur()
                         : "수리할 수 없는 장비입니다";
-                g.centeredText(this.font, durLine, centerX, stageY + 148, 0xFFE2E8F0);
+                g.centeredText(this.font, durLine, centerX, stageY + 150, 0xFFE2E8F0);
                 if (sel.maxDur() > 0) {
                     float dRatio = Math.min(1f, (float) sel.curDur() / (float) sel.maxDur());
-                    GyulUiKit.drawProgressBar(g, centerX - 160, stageY + 164, 320, 8, dRatio, 0xFFEF4444, 0xFF4ADE80, 0xAA0B070C);
+                    GyulUiKit.drawProgressBar(g, centerX - 160, stageY + 166, 320, 8, dRatio, 0xFFEF4444, 0xFF4ADE80, 0xAA0B070C);
                 }
 
                 int bw = 164;
                 int gap = 12;
                 int startX = centerX - (bw * 3 + gap * 2) / 2;
-                int by = stageY + 188;
+                int by = stageY + 190;
                 String[] lbls = {
                         "30% 수리 (" + GyulUiKit.fmtCardWon(sel.cost30()) + ")",
                         "60% 수리 (" + GyulUiKit.fmtCardWon(sel.cost60()) + ")",
@@ -350,19 +350,18 @@ public class BlacksmithScreen extends Screen {
                     }
                 }
             } else {
-                // 강화 정보 (성공/하락/파괴 확률) & 도전 버튼
                 String catLine = "분류: " + sel.enhCat() + "  |  현재 강화: +" + sel.enhLevel()
                         + (sel.enhLevel() < 10 ? " → +" + (sel.enhLevel() + 1) : " (최대 강화)");
-                g.centeredText(this.font, catLine, centerX, stageY + 148, 0xFFE879F9);
+                g.centeredText(this.font, catLine, centerX, stageY + 150, 0xFFE879F9);
 
                 String rateLine = "성공 " + sel.enhRate() + "%  |  하락 " + sel.enhDownRate()
                         + "%  |  파괴 " + sel.enhBreakRate() + "%  |  비용 " + GyulUiKit.fmtWon(sel.enhCost());
                 int rateCol = sel.enhBreakRate() > 0 ? 0xFFFCA5A5 : 0xFF86EFAC;
-                g.centeredText(this.font, rateLine, centerX, stageY + 164, rateCol);
+                g.centeredText(this.font, rateLine, centerX, stageY + 166, rateCol);
 
                 int bw = 290;
                 int bx = centerX - bw / 2;
-                int by = stageY + 188;
+                int by = stageY + 190;
                 String btnLbl = sel.canEnhance()
                         ? "⚡ +" + (sel.enhLevel() + 1) + " 마력 강화 도전 (" + GyulUiKit.fmtCardWon(sel.enhCost()) + ")"
                         : (sel.enhLevel() >= 10 ? "✦ 최대 강화(+10) 달성 ✦" : "강화 불가능한 장비");
@@ -374,10 +373,10 @@ public class BlacksmithScreen extends Screen {
                 }
             }
         } else {
-            g.centeredText(this.font, isEnh ? "인벤토리에 강화 가능한 장비가 없습니다." : "인벤토리에 수리 가능한 장비가 없습니다.",
-                    centerX, stageY + 146, 0xFF94A3B8);
+            g.centeredText(this.font, isEnh ? "인벤토리에 강화 가능한 무기·도구·방어구가 없습니다." : "인벤토리에 수리 가능한 장비가 없습니다.",
+                    centerX, stageY + 148, 0xFF94A3B8);
             g.centeredText(this.font, "검·곡괭이·도끼·삽·갑옷·활 등을 인벤토리에 넣고 다시 열어주세요!",
-                    centerX, stageY + 164, 0xFFFDE68A);
+                    centerX, stageY + 166, 0xFFFDE68A);
         }
 
         // 6. 하단 인벤토리 가능 장비 선택 바
@@ -412,7 +411,6 @@ public class BlacksmithScreen extends Screen {
             GyulUiKit.drawRoundedBorderR(g, sx, rowY, slotSz, slotSz, 9,
                     isSel ? 0xFFFACC15 : (hv ? hdrAccent : 0x55FFFFFF));
 
-            // 실제 인벤토리 아이템 아이콘 (1.5배 크기)
             ItemStack st = getStackForSlot(ge.slot());
             if (!st.isEmpty()) {
                 g.pose().pushMatrix();
@@ -422,7 +420,6 @@ public class BlacksmithScreen extends Screen {
                 g.pose().popMatrix();
             }
 
-            // 하단 +강화 또는 내구도 미니 라벨
             String mini = isEnh ? ("+" + ge.enhLevel()) : (ge.maxDur() > 0 ? ((ge.curDur() * 100 / Math.max(1, ge.maxDur())) + "%") : "");
             if (!mini.isEmpty()) {
                 g.centeredText(this.font, mini, sx + slotSz / 2, rowY + slotSz - 10, isSel ? 0xFFFDE047 : 0xFFCBD5E1);
@@ -437,7 +434,6 @@ public class BlacksmithScreen extends Screen {
             }
         }
 
-        // 좌우 페이지 화살표
         boolean pHov = mouseX >= px + 10 && mouseX <= px + 38 && mouseY >= rowY + 8 && mouseY <= rowY + 34;
         boolean nHov = mouseX >= px + panelW - 38 && mouseX <= px + panelW - 10 && mouseY >= rowY + 8 && mouseY <= rowY + 34;
         GyulUiKit.drawPillButton(g, this.font, px + 10, rowY + 8, 28, 26, "◀", 0xFF1F2937, 0xFF111827, 0xFF64748B, pHov, invPage > 0);
@@ -445,12 +441,10 @@ public class BlacksmithScreen extends Screen {
         if (invPage > 0) hits.add(new GyulUiKit.HitRect(px + 10, rowY + 8, 28, 26, () -> invPage--));
         if (invPage < totalPages - 1) hits.add(new GyulUiKit.HitRect(px + panelW - 38, rowY + 8, 28, 26, () -> invPage++));
 
-        // 선택된 아이템 이름 미니 안내
         if (sel != null) {
             g.centeredText(this.font, "선택됨: " + sel.name() + " (슬롯 #" + (sel.slot() + 1) + ")", centerX, invY + invBarH - 14, 0xFF94A3B8);
         }
 
-        // 7. 파티클 & 토스트
         GyulUiKit.updateAndDrawBurst(g, particles, dt);
         GyulUiKit.drawToast(g, this.font, this.width, toastMsg, toastErr, toastUntilMs);
     }
@@ -458,94 +452,87 @@ public class BlacksmithScreen extends Screen {
     private void drawCenterStage(GuiGraphicsExtractor g, GearEntry sel, int cx, int cy, float t, float animProg, long now) {
         boolean isEnh = "enhance".equals(activeTab);
 
-        // 1) 마법 오오라 / 용광로 후광
-        if (isEnh || "enhance".equals(animMode)) {
-            float speed = "enhance".equals(animMode) ? (2.5f + animProg * 8.0f) : 1.4f;
-            float pulse = 1.0f + 0.14f * (float) Math.sin(t * speed * 2f);
-            int outerR = (int) ((52 + ("enhance".equals(animMode) ? animProg * 18 : 0)) * pulse);
-            GyulUiKit.fillEllipseHalo(g, cx, cy, outerR, (int) (outerR * 0.88f), "enhance".equals(animMode) ? 0x66A855F7 : 0x407E22CE);
-            GyulUiKit.fillEllipseHalo(g, cx, cy, 42, 38, 0x6638BDF8);
-
-            // 회전하는 마법 룬 오오라 오브 8개
-            int orbCount = "enhance".equals(animMode) ? 12 : 8;
-            float radius = "enhance".equals(animMode) ? (50f - animProg * 14f) : 48f;
-            for (int i = 0; i < orbCount; i++) {
-                double ang = t * speed + (Math.PI * 2.0 * i / orbCount);
-                int ox = cx + (int) (Math.cos(ang) * radius);
-                int oy = cy + (int) (Math.sin(ang) * radius * 0.72f);
-                int col = (i % 2 == 0) ? 0xFFE879F9 : 0xFF38BDF8;
-                g.fill(ox - 2, oy - 2, ox + 2, oy + 2, col);
-                g.fill(ox - 1, oy - 1, ox + 1, oy + 1, 0xFFFFFFFF);
-            }
-        } else {
-            // 대장간 용광로 불빛 후광
-            float pulse = 1.0f + 0.10f * (float) Math.sin(t * 3.0f);
-            GyulUiKit.fillEllipseHalo(g, cx, cy, (int) (54 * pulse), (int) (44 * pulse), 0x4CF97316);
-            GyulUiKit.fillEllipseHalo(g, cx, cy + 20, 46, 14, 0xAA3F1D10);
-        }
-
-        // 2) TNT 폭발 실패 애니메이션 (resultFxType == 2 or 3)
+        // 1) 실패/파괴 시 고퀄 RPG 화염 폭발 스프라이트 연출!
         if (resultFxType == 2 || resultFxType == 3) {
             float fx = Math.min(1f, (now - resultFxStartMs) / 1400f);
-            if (fx < 0.35f) {
-                // 빨강/하양 깜빡이는 TNT 블록!
-                boolean flash = ((now / 65) % 2) == 0;
-                int sz = 28 + (int) (fx * 22);
-                int bodyCol = flash ? 0xFFFFFFFF : 0xFFDC2626;
-                int bandCol = flash ? 0xFFFEF08A : 0xFFF8FAFC;
-                GyulUiKit.fillRoundedR(g, cx - sz, cy - sz, sz * 2, sz * 2, 6, bodyCol, bodyCol);
-                g.fill(cx - sz, cy - 8, cx + sz, cy + 8, bandCol);
-                g.centeredText(this.font, "TNT", cx, cy - 4, 0xFF111827);
-            } else {
-                // 펑! 확장 화염 충격파 링
-                float blast = (fx - 0.35f) / 0.65f;
-                int r = 24 + (int) (blast * 95);
-                int alpha = Math.max(0, (int) ((1f - blast) * 210));
-                int ringCol = (alpha << 24) | (resultFxType == 3 ? 0xEF4444 : 0xF97316);
-                GyulUiKit.fillEllipseHalo(g, cx, cy, r, (int) (r * 0.85f), ringCol);
-                g.centeredText(this.font, resultFxType == 3 ? "💥 펑!! 장비 파괴!!" : "💥 펑!! 강화 실패!", cx, cy - 4, 0xFFFFFFFF);
+            float scale = 0.55f + fx * (resultFxType == 3 ? 1.55f : 1.15f);
+            int sz = (int) (136 * scale);
+            g.pose().pushMatrix();
+            g.pose().translate(cx, cy);
+            g.pose().rotate(fx * 0.45f);
+            GyulUiKit.drawFullTex(g, FX_BLAST, -sz / 2, -sz / 2, sz, sz);
+            g.pose().popMatrix();
+            g.centeredText(this.font, resultFxType == 3 ? "💥 펑!! 장비 파괴!!" : "💥 펑!! 강화 실패!", cx, cy - 4, 0xFFFFFFFF);
+            return;
+        }
+
+        // 2) 강화 탭: AAA RPG 회전 마법진 + 마력 광채
+        if (isEnh || "enhance".equals(animMode)) {
+            float speed = "enhance".equals(animMode) ? (0.8f + animProg * 5.2f) : 0.45f;
+            float scale = "enhance".equals(animMode) ? (1.0f + animProg * 0.25f) : (0.96f + 0.04f * (float) Math.sin(t * 2.2f));
+            int msz = (int) (142 * scale);
+
+            g.pose().pushMatrix();
+            g.pose().translate(cx, cy);
+            g.pose().rotate(t * speed);
+            GyulUiKit.drawFullTex(g, FX_MAGIC, -msz / 2, -msz / 2, msz, msz);
+            g.pose().popMatrix();
+
+            // 실제 선택된 아이템 3.5배 중앙 부유
+            ItemStack stack = (sel != null) ? getStackForSlot(sel.slot()) : ItemStack.EMPTY;
+            if (!stack.isEmpty()) {
+                float isc = 3.5f;
+                float bob = (float) Math.sin(t * ("enhance".equals(animMode) ? 12f : 2.6f)) * ("enhance".equals(animMode) ? 3.5f : 2.0f);
+                g.pose().pushMatrix();
+                g.pose().translate(cx - 8f * isc, cy - 8f * isc + bob);
+                g.pose().scale(isc, isc);
+                g.item(stack, 0, 0);
+                g.pose().popMatrix();
             }
             return;
         }
 
-        // 3) 중앙 실제 선택된 아이템 3.5배 확대 렌더링!
+        // 3) 수리 탭: 실제 고퀄 모루 위에 장비가 올라가 있고, 고퀄 대장장이 망치가 깡! 깡! 깡! 내리침!
+        // 3-a) 하단 용광로 불빛 + 고퀄 모루 스프라이트
+        GyulUiKit.fillEllipseHalo(g, cx, cy + 28, 66, 20, 0x55F97316);
+        GyulUiKit.drawFullTex(g, FX_ANVIL, cx - 58, cy - 16, 116, 92);
+
+        // 3-b) 모루 상판 위에 실제 선택된 장비 3.2배로 올려놓기!
         ItemStack stack = (sel != null) ? getStackForSlot(sel.slot()) : ItemStack.EMPTY;
         if (!stack.isEmpty()) {
-            float scale = 3.5f;
-            float bob = "enhance".equals(animMode) ? (float) Math.sin(t * 14f) * 3.5f : 0f;
-            g.pose().pushMatrix();
-            g.pose().translate(cx - 8f * scale, cy - 8f * scale + bob);
-            g.pose().scale(scale, scale);
-            g.item(stack, 0, 0);
-            g.pose().popMatrix();
-        } else {
-            GyulUiKit.drawFullTex(g, isEnh ? ICON_CRYSTAL : ICON_ANVIL, cx - 32, cy - 32, 64, 64);
-        }
-
-        // 4) 수리 중 망치 깡깡 내려치기 애니메이션!
-        if ("repair".equals(animMode)) {
-            float strikePhase = (animProg * 3f) % 1f; // 3번 타격 사이클
-            // 0~0.55: 망치 들어올림, 0.55~0.78: 빠르게 내리침, 0.78~1.0: 반동
-            float angleDeg;
-            if (strikePhase < 0.55f) {
-                angleDeg = -58f * (strikePhase / 0.55f);
-            } else if (strikePhase < 0.78f) {
-                float p = (strikePhase - 0.55f) / 0.23f;
-                angleDeg = -58f + 78f * p * p;
-            } else {
-                float p = (strikePhase - 0.78f) / 0.22f;
-                angleDeg = 20f * (1f - p);
+            float isc = 3.2f;
+            float hitSquash = 0f;
+            if ("repair".equals(animMode)) {
+                float sp = (animProg * 3f) % 1f;
+                if (sp >= 0.68f && sp <= 0.84f) hitSquash = 3.5f;
             }
             g.pose().pushMatrix();
-            g.pose().translate(cx + 38f, cy + 8f);
+            g.pose().translate(cx - 8f * isc, cy - 30f - 8f * isc + hitSquash);
+            g.pose().scale(isc, isc);
+            g.item(stack, 0, 0);
+            g.pose().popMatrix();
+        }
+
+        // 3-c) 수리 중 고퀄 대장장이 망치 스윙 내려치기 애니메이션!
+        if ("repair".equals(animMode)) {
+            float sp = (animProg * 3f) % 1f;
+            float angleDeg;
+            if (sp < 0.50f) {
+                // 힘껏 들어올림
+                angleDeg = 48f * (sp / 0.50f);
+            } else if (sp < 0.74f) {
+                // 빠르게 강타!
+                float p = (sp - 0.50f) / 0.24f;
+                angleDeg = 48f - 106f * p * p;
+            } else {
+                // 타격 반동
+                float p = (sp - 0.74f) / 0.26f;
+                angleDeg = -58f * (1f - p);
+            }
+            g.pose().pushMatrix();
+            g.pose().translate(cx + 46f, cy - 10f);
             g.pose().rotate((float) Math.toRadians(angleDeg));
-            // 망치 자루 (나무)
-            g.fill(-4, -36, 4, 8, 0xFF92400E);
-            g.fill(-2, -36, 2, 8, 0xFFB45309);
-            // 망치 머리 (강철 + 금빛 테두리)
-            g.fill(-18, -48, 18, -32, 0xFF475569);
-            g.fill(-16, -46, 16, -34, 0xFF94A3B8);
-            g.fill(-18, -48, 18, -46, 0xFFFDE047);
+            GyulUiKit.drawFullTex(g, FX_HAMMER, -62, -62, 86, 86);
             g.pose().popMatrix();
         }
     }

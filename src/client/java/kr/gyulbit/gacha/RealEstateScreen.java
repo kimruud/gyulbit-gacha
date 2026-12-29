@@ -1,9 +1,12 @@
 package kr.gyulbit.gacha;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
@@ -13,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 귤빛마을 부동산 통합 관리 UI (일세/주세/영구분양 완벽 지원 + 초대/권한/경계선 관리)
+ * 귤빛마을 부동산 통합 관리 UI (보유땅 / 일세·주세 매물 / 집 초대 / 건물 작업 권한 / 건물 방문자 실제 머리)
  */
 public class RealEstateScreen extends Screen {
     public record PlotEntry(
@@ -23,13 +26,26 @@ public class RealEstateScreen extends Screen {
             String rentType,   // sale | rent | week | both
             String name,
             String subInfo,
-            long price,        // sale price or daily price
-            long weekPrice,    // weekly price (7 days)
+            long price,
+            long weekPrice,
             int area,
             String status,
             String members,
             boolean overdue,
             long debt
+    ) {}
+
+    public record BuildingPermEntry(
+            String uuid,
+            String name,
+            boolean canWork
+    ) {}
+
+    public record VisitorEntry(
+            String name,
+            String role,
+            String info,
+            boolean onlineNow
     ) {}
 
     private static final Identifier TEX_BG = GyulUiKit.tex("bg_realestate.png");
@@ -38,10 +54,12 @@ public class RealEstateScreen extends Screen {
     private static final Identifier ICON_FARM = GyulUiKit.tex("icon_p2_farm.png");
 
     private final List<PlotEntry> allEntries = new ArrayList<>();
+    private final List<BuildingPermEntry> bpermEntries = new ArrayList<>();
+    private final List<VisitorEntry> visitorEntries = new ArrayList<>();
     private final List<GyulUiKit.HitRect> hits = new ArrayList<>();
     private final List<GyulUiKit.BurstParticle> particles = new ArrayList<>();
 
-    private String activeTab = "owned"; // owned | market | invite
+    private String activeTab = "owned"; // owned | market | invite | bperm | visitors
     private String selectedId = "";
     private int page = 0;
 
@@ -49,31 +67,33 @@ public class RealEstateScreen extends Screen {
     private long lastFrameMs = openMs;
     private double displayedMoney = GyulbitGachaMod.playerMoney;
 
-    private EditBox inviteNickBox;
+    private EditBox nickBox;
 
     private String toastMsg = "";
     private boolean toastErr = false;
     private long toastUntilMs = 0;
 
-    public RealEstateScreen(List<PlotEntry> list, String initTab) {
+    public RealEstateScreen(List<PlotEntry> list, List<BuildingPermEntry> bperms, List<VisitorEntry> visitors, String initTab) {
         super(Component.literal("귤빛 부동산"));
         if (list != null) this.allEntries.addAll(list);
-        if ("market".equals(initTab) || "invite".equals(initTab)) {
+        if (bperms != null) this.bpermEntries.addAll(bperms);
+        if (visitors != null) this.visitorEntries.addAll(visitors);
+        if ("market".equals(initTab) || "invite".equals(initTab) || "bperm".equals(initTab) || "visitors".equals(initTab)) {
             this.activeTab = initTab;
         }
         ensureSelection();
     }
 
-    public void updateEntries(List<PlotEntry> list, String toast, boolean isErr, boolean celebrate) {
-        if (list != null) {
-            this.allEntries.clear();
-            this.allEntries.addAll(list);
-        }
+    public void updateAll(List<PlotEntry> list, List<BuildingPermEntry> bperms, List<VisitorEntry> visitors,
+                          String toast, boolean isErr, boolean celebrate) {
+        if (list != null) { this.allEntries.clear(); this.allEntries.addAll(list); }
+        if (bperms != null) { this.bpermEntries.clear(); this.bpermEntries.addAll(bperms); }
+        if (visitors != null) { this.visitorEntries.clear(); this.visitorEntries.addAll(visitors); }
         ensureSelection();
         if (toast != null && !toast.isEmpty()) showToast(toast, isErr);
         if (celebrate) {
             int[] pal = {0x34D399, 0xFBBF24, 0xA7F3D0, 0xFEF08A, 0xFFFFFF};
-            GyulUiKit.spawnBurst(particles, this.width * 0.68f, this.height * 0.45f, 52, pal);
+            GyulUiKit.spawnBurst(particles, this.width * 0.65f, this.height * 0.45f, 52, pal);
             GyulbitGachaMod.playSound(SoundEvents.PLAYER_LEVELUP, 0.7f, 1.3f);
         }
     }
@@ -84,7 +104,7 @@ public class RealEstateScreen extends Screen {
         this.toastUntilMs = Util.getMillis() + 3600L;
     }
 
-    private List<PlotEntry> getFiltered() {
+    private List<PlotEntry> getFilteredPlots() {
         List<PlotEntry> out = new ArrayList<>();
         String wantKind = "market".equals(activeTab) ? "listing" : "owned";
         for (PlotEntry e : allEntries) {
@@ -94,12 +114,8 @@ public class RealEstateScreen extends Screen {
     }
 
     private void ensureSelection() {
-        List<PlotEntry> list = getFiltered();
-        if (list.isEmpty()) {
-            selectedId = "";
-            page = 0;
-            return;
-        }
+        List<PlotEntry> list = getFilteredPlots();
+        if (list.isEmpty()) { selectedId = ""; page = 0; return; }
         for (PlotEntry e : list) {
             if (e.id().equals(selectedId)) return;
         }
@@ -108,7 +124,7 @@ public class RealEstateScreen extends Screen {
     }
 
     private PlotEntry getSelected() {
-        List<PlotEntry> list = getFiltered();
+        List<PlotEntry> list = getFilteredPlots();
         for (PlotEntry e : list) {
             if (e.id().equals(selectedId)) return e;
         }
@@ -127,11 +143,34 @@ public class RealEstateScreen extends Screen {
         return "[주거]";
     }
 
+    private void drawPlayerAvatar(GuiGraphicsExtractor g, String playerName, int x, int y, int size, boolean onlineHighlight) {
+        Minecraft mc = Minecraft.getInstance();
+        PlayerInfo matched = null;
+        if (mc.getConnection() != null && playerName != null && !playerName.isEmpty()) {
+            for (PlayerInfo pi : mc.getConnection().getOnlinePlayers()) {
+                if (pi.getProfile().name().equalsIgnoreCase(playerName)) {
+                    matched = pi;
+                    break;
+                }
+            }
+        }
+        GyulUiKit.fillRoundedR(g, x - 2, y - 2, size + 4, size + 4, 6, 0xCC0A1915, 0xCC06110E);
+        GyulUiKit.drawRoundedBorderR(g, x - 2, y - 2, size + 4, size + 4, 6, onlineHighlight ? 0xFF4ADE80 : 0x8894A3B8);
+        if (matched != null) {
+            PlayerFaceExtractor.extractRenderState(g, matched.getSkin(), x, y, size);
+        } else {
+            // 오프라인 유저: 깔끔한 아바타 이니셜 뱃지
+            GyulUiKit.fillRoundedR(g, x, y, size, size, 4, 0xFF1E3A5F, 0xFF0F233C);
+            String initial = (playerName != null && !playerName.isEmpty()) ? playerName.substring(0, 1).toUpperCase() : "?";
+            g.centeredText(this.font, initial, x + size / 2, y + (size - 8) / 2, 0xFFE2E8F0);
+        }
+    }
+
     @Override
     protected void init() {
         super.init();
         int m = Math.max(12, this.width / 34);
-        int panelW = Math.min(820, this.width - m * 2);
+        int panelW = Math.min(840, this.width - m * 2);
         int panelH = Math.min(460, this.height - 52);
         int px = (this.width - panelW) / 2;
         int py = (this.height - panelH) / 2 + 12;
@@ -139,20 +178,20 @@ public class RealEstateScreen extends Screen {
         int rightX = px + leftW + 12;
         int rightW = panelW - leftW - 12;
 
-        String prev = (inviteNickBox != null) ? inviteNickBox.getValue() : "";
-        inviteNickBox = new EditBox(this.font, rightX + 18, py + 270, rightW - 36, 22, Component.literal("초대할 닉네임"));
-        inviteNickBox.setMaxLength(32);
-        inviteNickBox.setValue(prev);
-        inviteNickBox.setHint(Component.literal("한글/영문 닉네임 입력 (예: 김루드)"));
-        this.addRenderableWidget(inviteNickBox);
+        String prev = (nickBox != null) ? nickBox.getValue() : "";
+        nickBox = new EditBox(this.font, rightX + 18, py + 270, rightW - 36, 22, Component.literal("닉네임"));
+        nickBox.setMaxLength(32);
+        nickBox.setValue(prev);
+        nickBox.setHint(Component.literal("한글/영문 닉네임 입력 (예: 김루드)"));
+        this.addRenderableWidget(nickBox);
         updateWidgetVisibility();
     }
 
     private void updateWidgetVisibility() {
-        boolean show = "invite".equals(activeTab) && getSelected() != null;
-        if (inviteNickBox != null) {
-            inviteNickBox.visible = show;
-            inviteNickBox.active = show;
+        boolean show = ("invite".equals(activeTab) && getSelected() != null) || "bperm".equals(activeTab);
+        if (nickBox != null) {
+            nickBox.visible = show;
+            nickBox.active = show;
         }
     }
 
@@ -167,18 +206,17 @@ public class RealEstateScreen extends Screen {
         hits.clear();
         updateWidgetVisibility();
 
-        // 1. 힐링 마을 부동산 배경
         GyulUiKit.drawFullTex(g, TEX_BG, 0, 0, this.width, this.height);
         g.fill(0, 0, this.width, this.height, 0x820D1A16);
         GyulUiKit.drawAmbientParticles(g, this.width, this.height, openMs, 0xA7F3D0, 0xFDE68A, 0x34D399, 22);
 
         int m = Math.max(12, this.width / 34);
-        int panelW = Math.min(820, this.width - m * 2);
+        int panelW = Math.min(840, this.width - m * 2);
         int panelH = Math.min(460, this.height - 52);
         int px = (this.width - panelW) / 2;
         int py = (this.height - panelH) / 2 + 12;
 
-        // 2. 상단 헤더 바
+        // 헤더 바
         GyulUiKit.drawGlassPanel(g, px, py - 38, panelW, 32, 0xDD10241E, 0xDD0A1915, 0xAA34D399, 0xFF34D399);
         g.text(this.font, "🏡 귤빛마을 부동산 중개소", px + 14, py - 26, 0xFFFDE68A, true);
 
@@ -193,17 +231,19 @@ public class RealEstateScreen extends Screen {
         GyulUiKit.drawPillButton(g, this.font, closeX, py - 32, 24, 20, "✕", 0xFF991B1B, 0xFF7F1D1D, 0xFFEF4444, closeHov, true);
         hits.add(new GyulUiKit.HitRect(closeX, py - 32, 24, 20, () -> handleAction("close")));
 
-        // 3. 상단 3개 탭
+        // 상단 5개 탭
         int tabY = py + 2;
-        int tabW = 148;
         int tabH = 26;
         String[][] tabs = {
-                {"owned", "🏠 내 보유 부동산"},
-                {"market", "📋 분양·임대 매물"},
-                {"invite", "🔑 초대·권한 관리"}
+                {"owned", "🏠 내 보유땅"},
+                {"market", "📋 매물 시장"},
+                {"invite", "🔑 집 초대"},
+                {"bperm", "🛡 건물 권한"},
+                {"visitors", "👥 방문자"}
         };
+        int tabW = Math.min(132, (panelW - 96) / tabs.length - 6);
         for (int i = 0; i < tabs.length; i++) {
-            int tx = px + 6 + i * (tabW + 8);
+            int tx = px + 4 + i * (tabW + 6);
             boolean sel = tabs[i][0].equals(activeTab);
             boolean hov = mouseX >= tx && mouseX <= tx + tabW && mouseY >= tabY && mouseY <= tabY + tabH;
             GyulUiKit.drawTabPill(g, this.font, tx, tabY, tabW, tabH, tabs[i][1], 0x34D399, sel, hov);
@@ -211,15 +251,90 @@ public class RealEstateScreen extends Screen {
             hits.add(new GyulUiKit.HitRect(tx, tabY, tabW, tabH, () -> handleAction(act)));
         }
 
-        // 새로고침 버튼
-        int refX = px + panelW - 92;
-        boolean refHov = mouseX >= refX && mouseX <= refX + 86 && mouseY >= tabY && mouseY <= tabY + tabH;
-        GyulUiKit.drawPillButton(g, this.font, refX, tabY, 86, tabH, "🔄 새로고침", 0xFF1F2937, 0xFF111827, 0xFF64748B, refHov, true);
-        hits.add(new GyulUiKit.HitRect(refX, tabY, 86, tabH, () -> handleAction("refresh")));
+        int refX = px + panelW - 78;
+        boolean refHov = mouseX >= refX && mouseX <= refX + 74 && mouseY >= tabY && mouseY <= tabY + tabH;
+        GyulUiKit.drawPillButton(g, this.font, refX, tabY, 74, tabH, "🔄 갱신", 0xFF1F2937, 0xFF111827, 0xFF64748B, refHov, true);
+        hits.add(new GyulUiKit.HitRect(refX, tabY, 74, tabH, () -> handleAction("refresh")));
 
-        // 4. 본문 좌/우 분할
         int bodyY = py + 36;
         int bodyH = panelH - 42;
+
+        if ("visitors".equals(activeTab)) {
+            drawVisitorsTab(g, px, bodyY, panelW, bodyH, mouseX, mouseY);
+        } else if ("bperm".equals(activeTab)) {
+            drawBpermTab(g, px, bodyY, panelW, bodyH, mouseX, mouseY);
+        } else {
+            drawPlotsTabs(g, px, bodyY, panelW, bodyH, mouseX, mouseY, t);
+        }
+
+        super.extractRenderState(g, mouseX, mouseY, delta);
+        GyulUiKit.updateAndDrawBurst(g, particles, dt);
+        GyulUiKit.drawToast(g, this.font, this.width, toastMsg, toastErr, toastUntilMs);
+    }
+
+    private void drawVisitorsTab(GuiGraphicsExtractor g, int px, int bodyY, int panelW, int bodyH, int mouseX, int mouseY) {
+        GyulUiKit.drawGlassPanel(g, px, bodyY, panelW, bodyH, 0xD20D1F1B, 0xD2081512, 0xAA38BDF8, 0xFF38BDF8);
+        int liveCnt = 0;
+        for (VisitorEntry v : visitorEntries) if (v.onlineNow()) liveCnt++;
+
+        g.text(this.font, "👥 내 건물 방문자 현황  |  🟢 현재 체류 중: " + liveCnt + "명  ·  전체 기록: " + visitorEntries.size() + "건",
+                px + 16, bodyY + 12, 0xFFFDE68A, true);
+
+        if (visitorEntries.isEmpty()) {
+            g.centeredText(this.font, "아직 내 건물에 방문한 유저 기록이 없습니다.", px + panelW / 2, bodyY + bodyH / 2 - 6, 0xFF94A3B8);
+            return;
+        }
+
+        int cols = 3;
+        int rows = 4;
+        int perPage = cols * rows;
+        int totalPages = Math.max(1, (visitorEntries.size() + perPage - 1) / perPage);
+        if (page >= totalPages) page = totalPages - 1;
+        if (page < 0) page = 0;
+
+        int pad = 14;
+        int gap = 10;
+        int cardW = (panelW - pad * 2 - gap * (cols - 1)) / cols;
+        int cardH = (bodyH - 74 - gap * (rows - 1)) / rows;
+        int start = page * perPage;
+        int end = Math.min(visitorEntries.size(), start + perPage);
+
+        for (int i = start; i < end; i++) {
+            VisitorEntry v = visitorEntries.get(i);
+            int idx = i - start;
+            int col = idx % cols;
+            int row = idx / cols;
+            int cx = px + pad + col * (cardW + gap);
+            int cy = bodyY + 34 + row * (cardH + gap);
+
+            GyulUiKit.fillRoundedR(g, cx, cy, cardW, cardH, 10,
+                    v.onlineNow() ? 0xDD11382C : 0xAA0C1D18,
+                    v.onlineNow() ? 0xDD0B241C : 0xAA081410);
+            GyulUiKit.drawRoundedBorderR(g, cx, cy, cardW, cardH, 10, v.onlineNow() ? 0xFF4ADE80 : 0x5538BDF8);
+
+            // 실제 유저 마인크래프트 머리(스킨 얼굴) 렌더링!
+            int headSz = Math.min(34, cardH - 16);
+            drawPlayerAvatar(g, v.name(), cx + 10, cy + (cardH - headSz) / 2, headSz, v.onlineNow());
+
+            int tx = cx + headSz + 20;
+            String title = (v.onlineNow() ? "🟢 " : "🕒 ") + v.name();
+            g.text(this.font, GyulUiKit.trimFit(this.font, title, cardW - headSz - 28), tx, cy + 10,
+                    v.onlineNow() ? 0xFF86EFAC : 0xFFF8FAFC, true);
+            g.text(this.font, GyulUiKit.trimFit(this.font, v.role(), cardW - headSz - 28), tx, cy + 24, 0xFFFDE68A, false);
+            g.text(this.font, GyulUiKit.trimFit(this.font, v.info(), cardW - headSz - 28), tx, cy + 38, 0xFF94A3B8, false);
+        }
+
+        int navY = bodyY + bodyH - 30;
+        boolean pHov = mouseX >= px + 14 && mouseX <= px + 74 && mouseY >= navY && mouseY <= navY + 22;
+        boolean nHov = mouseX >= px + panelW - 74 && mouseX <= px + panelW - 14 && mouseY >= navY && mouseY <= navY + 22;
+        GyulUiKit.drawPillButton(g, this.font, px + 14, navY, 60, 22, "◀ 이전", 0xFF1F2937, 0xFF111827, 0xFF475569, pHov, page > 0);
+        GyulUiKit.drawPillButton(g, this.font, px + panelW - 74, navY, 60, 22, "다음 ▶", 0xFF1F2937, 0xFF111827, 0xFF475569, nHov, page < totalPages - 1);
+        if (page > 0) hits.add(new GyulUiKit.HitRect(px + 14, navY, 60, 22, () -> handleAction("page:prev")));
+        if (page < totalPages - 1) hits.add(new GyulUiKit.HitRect(px + panelW - 74, navY, 60, 22, () -> handleAction("page:next")));
+        g.centeredText(this.font, (page + 1) + " / " + totalPages, px + panelW / 2, navY + 7, 0xFFE2E8F0);
+    }
+
+    private void drawBpermTab(GuiGraphicsExtractor g, int px, int bodyY, int panelW, int bodyH, int mouseX, int mouseY) {
         int leftW = (int) (panelW * 0.54f);
         int rightX = px + leftW + 12;
         int rightW = panelW - leftW - 12;
@@ -227,8 +342,89 @@ public class RealEstateScreen extends Screen {
         GyulUiKit.drawGlassPanel(g, px, bodyY, leftW, bodyH, 0xCC0D1F1B, 0xCC081512, 0xAA34D399, 0xFF34D399);
         GyulUiKit.drawGlassPanel(g, rightX, bodyY, rightW, bodyH, 0xD80F221D, 0xD8091713, 0xAAFBBF24, 0xFFFBBF24);
 
-        // 5. 좌측 매물/보유 목록
-        List<PlotEntry> filtered = getFiltered();
+        g.text(this.font, "🛡 내 메인 건물 작업 권한 보유자 (" + bpermEntries.size() + "명)", px + 14, bodyY + 12, 0xFFFDE68A, true);
+
+        if (bpermEntries.isEmpty()) {
+            g.centeredText(this.font, "등록된 건물 작업 권한 유저가 없습니다.", px + leftW / 2, bodyY + bodyH / 2 - 6, 0xFF94A3B8);
+            g.centeredText(this.font, "우측에서 친구 닉네임을 입력해 권한을 부여해보세요!", px + leftW / 2, bodyY + bodyH / 2 + 10, 0xFF6EE7B7);
+        } else {
+            int perPage = 5;
+            int totalPages = Math.max(1, (bpermEntries.size() + perPage - 1) / perPage);
+            if (page >= totalPages) page = totalPages - 1;
+            if (page < 0) page = 0;
+            int start = page * perPage;
+            int end = Math.min(bpermEntries.size(), start + perPage);
+            int cardH = (bodyH - 72) / perPage;
+
+            for (int i = start; i < end; i++) {
+                BuildingPermEntry bp = bpermEntries.get(i);
+                int idx = i - start;
+                int cx = px + 12;
+                int cy = bodyY + 32 + idx * (cardH + 5);
+                int cw = leftW - 24;
+
+                GyulUiKit.fillRoundedR(g, cx, cy, cw, cardH, 10, 0xCC112A22, 0xCC0A1B16);
+                GyulUiKit.drawRoundedBorderR(g, cx, cy, cw, cardH, 10, bp.canWork() ? 0xFF4ADE80 : 0xFF60A5FA);
+
+                int hsz = Math.min(30, cardH - 12);
+                drawPlayerAvatar(g, bp.name(), cx + 8, cy + (cardH - hsz) / 2, hsz, bp.canWork());
+
+                int tx = cx + hsz + 18;
+                g.text(this.font, bp.name(), tx, cy + 9, 0xFFF8FAFC, true);
+                g.text(this.font, bp.canWork() ? "✔ 메인 건물 작업 권한 ON" : "👤 출입만 허용 (작업 OFF)",
+                        tx, cy + cardH - 16, bp.canWork() ? 0xFF86EFAC : 0xFF93C5FD, false);
+
+                // 토글 & 제거 버튼
+                int delX = cx + cw - 52;
+                int togX = delX - 72;
+                int btnY = cy + (cardH - 22) / 2;
+                boolean hTog = mouseX >= togX && mouseX <= togX + 66 && mouseY >= btnY && mouseY <= btnY + 22;
+                boolean hDel = mouseX >= delX && mouseX <= delX + 46 && mouseY >= btnY && mouseY <= btnY + 22;
+                GyulUiKit.drawPillButton(g, this.font, togX, btnY, 66, 22, bp.canWork() ? "권한 끄기" : "작업 허용",
+                        bp.canWork() ? 0xFFD97706 : 0xFF059669, bp.canWork() ? 0xFFB45309 : 0xFF047857, 0xFFFBBF24, hTog, true);
+                GyulUiKit.drawPillButton(g, this.font, delX, btnY, 46, 22, "제거", 0xFFB91C1C, 0xFF991B1B, 0xFFEF4444, hDel, true);
+
+                final String u = bp.uuid();
+                hits.add(new GyulUiKit.HitRect(togX, btnY, 66, 22, () -> GyulbitGachaMod.sendServerCommand("gyul_re_action bperm_toggle " + u)));
+                hits.add(new GyulUiKit.HitRect(delX, btnY, 46, 22, () -> GyulbitGachaMod.sendServerCommand("gyul_re_action bperm_del " + u)));
+            }
+        }
+
+        // 우측: 건물 작업 권한 부여 패널
+        int cx = rightX + rightW / 2;
+        GyulUiKit.fillEllipseHalo(g, cx, bodyY + 62, 42, 42, 0x4434D399);
+        GyulUiKit.drawFullTex(g, ICON_HOUSE, cx - 30, bodyY + 32, 60, 60);
+        g.centeredText(this.font, "✦ 메인 건물 작업 권한 관리 ✦", cx, bodyY + 104, 0xFFFDE68A);
+        g.centeredText(this.font, "복도·엘리베이터는 누구나 출입 가능하며,", cx, bodyY + 124, 0xFFCBD5E1);
+        g.centeredText(this.font, "권한 없는 유저는 블록 파괴·물·용암·TNT가 차단됩니다.", cx, bodyY + 138, 0xFFCBD5E1);
+        g.centeredText(this.font, "신뢰할 수 있는 친구에게 작업 권한을 주세요!", cx, bodyY + 156, 0xFF6EE7B7);
+
+        g.text(this.font, "권한을 부여할 친구 닉네임 (한글/영문 가능)", rightX + 18, bodyY + 216, 0xFF6EE7B7, true);
+        int by = bodyY + 266;
+        int bw = rightW - 28;
+        boolean hAdd = mouseX >= rightX + 14 && mouseX <= rightX + 14 + bw && mouseY >= by && mouseY <= by + 32;
+        GyulUiKit.drawPillButton(g, this.font, rightX + 14, by, bw, 32, "➕ 건물 작업 권한 부여하기", 0xFF059669, 0xFF047857, 0xFF34D399, hAdd, true);
+        hits.add(new GyulUiKit.HitRect(rightX + 14, by, bw, 32, () -> {
+            String nk = (nickBox != null) ? nickBox.getValue().trim() : "";
+            if (nk.isEmpty()) {
+                showToast("닉네임을 먼저 입력해주세요!", true);
+                GyulbitGachaMod.playSound(SoundEvents.VILLAGER_NO, 0.7f, 1.0f);
+                return;
+            }
+            GyulbitGachaMod.sendServerCommand("gyul_re_action bperm_add 0 " + nk);
+            if (nickBox != null) nickBox.setValue("");
+        }));
+    }
+
+    private void drawPlotsTabs(GuiGraphicsExtractor g, int px, int bodyY, int panelW, int bodyH, int mouseX, int mouseY, float t) {
+        int leftW = (int) (panelW * 0.54f);
+        int rightX = px + leftW + 12;
+        int rightW = panelW - leftW - 12;
+
+        GyulUiKit.drawGlassPanel(g, px, bodyY, leftW, bodyH, 0xCC0D1F1B, 0xCC081512, 0xAA34D399, 0xFF34D399);
+        GyulUiKit.drawGlassPanel(g, rightX, bodyY, rightW, bodyH, 0xD80F221D, 0xD8091713, 0xAAFBBF24, 0xFFFBBF24);
+
+        List<PlotEntry> filtered = getFilteredPlots();
         int perPage = 5;
         int totalPages = Math.max(1, (filtered.size() + perPage - 1) / perPage);
         if (page >= totalPages) page = totalPages - 1;
@@ -302,7 +498,6 @@ public class RealEstateScreen extends Screen {
             g.centeredText(this.font, (page + 1) + " / " + totalPages + " (" + filtered.size() + "건)", px + leftW / 2, navY + 7, 0xFFE2E8F0);
         }
 
-        // 6. 우측 상세 패널
         PlotEntry sel = getSelected();
         if (sel != null) {
             int cx = rightX + rightW / 2;
@@ -316,7 +511,6 @@ public class RealEstateScreen extends Screen {
             g.centeredText(this.font, "✦ " + sel.name() + " ✦", cx, bodyY + 98, 0xFFFDE68A);
             g.centeredText(this.font, badgeFor(sel.cat()) + " · 면적 " + sel.area() + "블록 · " + sel.subInfo(), cx, bodyY + 112, 0xFFCBD5E1);
 
-            // 정보 박스 (일세/주세 모두 정확하게 표시!)
             int infoY = bodyY + 128;
             GyulUiKit.fillRoundedR(g, rightX + 14, infoY, rightW - 28, 80, 10, 0xAA0A1B16, 0xAA06120E);
             GyulUiKit.drawRoundedBorderR(g, rightX + 14, infoY, rightW - 28, 80, 10, sel.overdue() ? 0xFFEF4444 : 0x6634D399);
@@ -430,10 +624,6 @@ public class RealEstateScreen extends Screen {
         } else {
             g.centeredText(this.font, "좌측 목록에서 부지를 선택하세요", rightX + rightW / 2, bodyY + bodyH / 2, 0xFF94A3B8);
         }
-
-        super.extractRenderState(g, mouseX, mouseY, delta);
-        GyulUiKit.updateAndDrawBurst(g, particles, dt);
-        GyulUiKit.drawToast(g, this.font, this.width, toastMsg, toastErr, toastUntilMs);
     }
 
     @Override
@@ -451,10 +641,7 @@ public class RealEstateScreen extends Screen {
     }
 
     private void handleAction(String action) {
-        if ("close".equals(action)) {
-            this.onClose();
-            return;
-        }
+        if ("close".equals(action)) { this.onClose(); return; }
         if ("refresh".equals(action)) {
             GyulbitGachaMod.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.5f, 1.2f);
             GyulbitGachaMod.sendServerCommand("gyul_re_open " + activeTab);
@@ -489,14 +676,14 @@ public class RealEstateScreen extends Screen {
             String op = sp[1];
             String pid = sp[2];
             if ("invite".equals(op) || "kick".equals(op)) {
-                String nick = (inviteNickBox != null) ? inviteNickBox.getValue().trim() : "";
+                String nick = (nickBox != null) ? nickBox.getValue().trim() : "";
                 if (nick.isEmpty()) {
                     showToast("닉네임을 먼저 입력해주세요!", true);
                     GyulbitGachaMod.playSound(SoundEvents.VILLAGER_NO, 0.7f, 1.0f);
                     return;
                 }
                 GyulbitGachaMod.sendServerCommand("gyul_re_action " + op + " " + pid + " " + nick);
-                if (inviteNickBox != null) inviteNickBox.setValue("");
+                if (nickBox != null) nickBox.setValue("");
             } else {
                 GyulbitGachaMod.sendServerCommand("gyul_re_action " + op + " " + pid);
             }

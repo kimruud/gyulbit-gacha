@@ -71,6 +71,8 @@ public class GyulbitGachaMod implements ClientModInitializer {
     public static final List<BlacksmithScreen.GearEntry> bsBuffer = new ArrayList<>();
     public static String pendingBsTab = "repair";
     public static final List<RealEstateScreen.PlotEntry> reBuffer = new ArrayList<>();
+    public static final List<RealEstateScreen.BuildingPermEntry> reBpermBuffer = new ArrayList<>();
+    public static final List<RealEstateScreen.VisitorEntry> reVisitorBuffer = new ArrayList<>();
     public static String pendingReTab = "owned";
     public static final List<LifeSkillScreen.SkillEntry> skillBuffer = new ArrayList<>();
 
@@ -218,6 +220,8 @@ public class GyulbitGachaMod implements ClientModInitializer {
             // === 2단계: 부동산 통합 관리 프로토콜 ===
             if (raw.startsWith("[GYULRE_BEGIN]|")) { handleReBegin(raw); return false; }
             if (raw.startsWith("[GYULRE_ITEM]|")) { handleReItem(raw); return false; }
+            if (raw.startsWith("[GYULRE_BPERM]|")) { handleReBperm(raw); return false; }
+            if (raw.startsWith("[GYULRE_VISITOR]|")) { handleReVisitor(raw); return false; }
             if (raw.startsWith("[GYULRE_END]|")) { handleReEnd(raw); return false; }
             if (raw.startsWith("[GYULRE_ERR]|")) {
                 String err = raw.substring("[GYULRE_ERR]|".length());
@@ -337,6 +341,8 @@ public class GyulbitGachaMod implements ClientModInitializer {
         if (p.length >= 2) playerMoney = parseLong(p[1], playerMoney);
         pendingReTab = (p.length >= 3 && !p[2].isEmpty()) ? p[2] : "owned";
         reBuffer.clear();
+        reBpermBuffer.clear();
+        reVisitorBuffer.clear();
     }
 
     private void handleReItem(String raw) {
@@ -351,6 +357,26 @@ public class GyulbitGachaMod implements ClientModInitializer {
         }
     }
 
+    private void handleReBperm(String raw) {
+        // [GYULRE_BPERM]|uuid|name|canWork
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 4) {
+            reBpermBuffer.add(new RealEstateScreen.BuildingPermEntry(
+                    p[1], p[2], "1".equals(p[3])
+            ));
+        }
+    }
+
+    private void handleReVisitor(String raw) {
+        // [GYULRE_VISITOR]|name|role|info|onlineNow
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 5) {
+            reVisitorBuffer.add(new RealEstateScreen.VisitorEntry(
+                    p[1], p[2], p[3], "1".equals(p[4])
+            ));
+        }
+    }
+
     private void handleReEnd(String raw) {
         // [GYULRE_END]|openFlag|toast|isErr|celebrate
         String[] p = raw.split("\\|", -1);
@@ -359,14 +385,16 @@ public class GyulbitGachaMod implements ClientModInitializer {
         boolean isErr = (p.length >= 4) && "1".equals(p[3]);
         boolean celeb = (p.length >= 5) && "1".equals(p[4]);
         List<RealEstateScreen.PlotEntry> copy = new ArrayList<>(reBuffer);
+        List<RealEstateScreen.BuildingPermEntry> bpCopy = new ArrayList<>(reBpermBuffer);
+        List<RealEstateScreen.VisitorEntry> visCopy = new ArrayList<>(reVisitorBuffer);
         String tab = pendingReTab;
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             if (!open && activeRealEstateScreen != null) {
-                activeRealEstateScreen.updateEntries(copy, toast, isErr, celeb);
+                activeRealEstateScreen.updateAll(copy, bpCopy, visCopy, toast, isErr, celeb);
             } else {
                 playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f, 1.2f);
-                RealEstateScreen sc = new RealEstateScreen(copy, tab);
+                RealEstateScreen sc = new RealEstateScreen(copy, bpCopy, visCopy, tab);
                 activeRealEstateScreen = sc;
                 mc.gui.setScreen(sc);
                 if (!toast.isEmpty()) sc.showToast(toast, isErr);
