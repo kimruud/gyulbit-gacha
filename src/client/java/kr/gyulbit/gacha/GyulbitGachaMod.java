@@ -68,6 +68,8 @@ public class GyulbitGachaMod implements ClientModInitializer {
 
     // 2단계 동적 스트리밍 버퍼 (요리 / 부동산 / 생활 스킬)
     public static final List<CookingScreen.RecipeEntry> cookBuffer = new ArrayList<>();
+    public static final List<BlacksmithScreen.GearEntry> bsBuffer = new ArrayList<>();
+    public static String pendingBsTab = "repair";
     public static final List<RealEstateScreen.PlotEntry> reBuffer = new ArrayList<>();
     public static String pendingReTab = "owned";
     public static final List<LifeSkillScreen.SkillEntry> skillBuffer = new ArrayList<>();
@@ -200,9 +202,10 @@ public class GyulbitGachaMod implements ClientModInitializer {
                 return false;
             }
 
-            // === 2단계: RPG 대장간(수리·강화) 프로토콜 ===
-            if (raw.startsWith("[GYULBS_OPEN]|")) { handleBlacksmithPacket(raw, true); return false; }
-            if (raw.startsWith("[GYULBS_SYNC]|")) { handleBlacksmithPacket(raw, false); return false; }
+            // === 2단계: RPG 대장간(인벤토리 스캔·수리·강화) 프로토콜 ===
+            if (raw.startsWith("[GYULBS_INV_BEGIN]|")) { handleBsBegin(raw); return false; }
+            if (raw.startsWith("[GYULBS_INV_ITEM]|")) { handleBsItem(raw); return false; }
+            if (raw.startsWith("[GYULBS_INV_END]|")) { handleBsEnd(raw); return false; }
             if (raw.startsWith("[GYULBS_ERR]|")) {
                 String err = raw.substring("[GYULBS_ERR]|".length());
                 Minecraft.getInstance().execute(() -> {
@@ -280,42 +283,49 @@ public class GyulbitGachaMod implements ClientModInitializer {
         });
     }
 
-    // ================= 2단계: RPG 대장간(수리·강화) 패킷 =================
-    private void handleBlacksmithPacket(String raw, boolean open) {
-        // [TAG]|money|tab|itemName|canRep|curDur|maxDur|tierLabel|c30|c60|c100|canEnh|enhCat|enhLv|enhRate|enhCost|toast|isErr|resCode
+    // ================= 2단계: RPG 대장간(인벤토리 스캔·수리·강화) 패킷 =================
+    private void handleBsBegin(String raw) {
+        // [GYULBS_INV_BEGIN]|money|tab
         String[] p = raw.split("\\|", -1);
-        if (p.length < 16) return;
-        playerMoney = parseLong(p[1], playerMoney);
-        String tab = p[2].isEmpty() ? "repair" : p[2];
-        String itemName = p[3];
-        boolean canRep = "1".equals(p[4]);
-        int curDur = (int) parseLong(p[5], 0);
-        int maxDur = (int) parseLong(p[6], 0);
-        String tierLabel = p[7];
-        long c30 = parseLong(p[8], 0);
-        long c60 = parseLong(p[9], 0);
-        long c100 = parseLong(p[10], 0);
-        boolean canEnh = "1".equals(p[11]);
-        String enhCat = p[12];
-        int enhLv = (int) parseLong(p[13], 0);
-        int enhRate = (int) parseLong(p[14], 0);
-        long enhCost = parseLong(p[15], 0);
-        String toast = (p.length >= 17) ? p[16] : "";
-        boolean isErr = (p.length >= 18) && "1".equals(p[17]);
-        int resCode = (p.length >= 19) ? (int) parseLong(p[18], 0) : 0;
+        if (p.length >= 2) playerMoney = parseLong(p[1], playerMoney);
+        pendingBsTab = (p.length >= 3 && !p[2].isEmpty()) ? p[2] : "repair";
+        bsBuffer.clear();
+    }
 
+    private void handleBsItem(String raw) {
+        // [GYULBS_INV_ITEM]|slot|name|canRep|curDur|maxDur|tier|c30|c60|c100|canEnh|enhCat|enhLv|enhRate|downRate|breakRate|enhCost
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 17) {
+            bsBuffer.add(new BlacksmithScreen.GearEntry(
+                    (int) parseLong(p[1], 0), p[2], "1".equals(p[3]),
+                    (int) parseLong(p[4], 0), (int) parseLong(p[5], 0), p[6],
+                    parseLong(p[7], 0), parseLong(p[8], 0), parseLong(p[9], 0),
+                    "1".equals(p[10]), p[11], (int) parseLong(p[12], 0),
+                    (int) parseLong(p[13], 0), (int) parseLong(p[14], 0),
+                    (int) parseLong(p[15], 0), parseLong(p[16], 0)
+            ));
+        }
+    }
+
+    private void handleBsEnd(String raw) {
+        // [GYULBS_INV_END]|openFlag|toast|isErr|resCode
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        int resCode = (p.length >= 5) ? (int) parseLong(p[4], 0) : 0;
+        List<BlacksmithScreen.GearEntry> copy = new ArrayList<>(bsBuffer);
+        String tab = pendingBsTab;
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
-            if (open || activeBlacksmithScreen == null) {
+            if (!open && activeBlacksmithScreen != null) {
+                activeBlacksmithScreen.syncInventory(copy, toast, isErr, resCode);
+            } else {
                 playSound(SoundEvents.ANVIL_PLACE, 0.6f, 1.15f);
-                BlacksmithScreen sc = new BlacksmithScreen(tab);
+                BlacksmithScreen sc = new BlacksmithScreen(tab, copy);
                 activeBlacksmithScreen = sc;
                 mc.gui.setScreen(sc);
-                sc.syncState(itemName, canRep, curDur, maxDur, tierLabel, c30, c60, c100,
-                        canEnh, enhCat, enhLv, enhRate, enhCost, toast, isErr, resCode);
-            } else {
-                activeBlacksmithScreen.syncState(itemName, canRep, curDur, maxDur, tierLabel, c30, c60, c100,
-                        canEnh, enhCat, enhLv, enhRate, enhCost, toast, isErr, resCode);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
             }
         });
     }
@@ -330,13 +340,13 @@ public class GyulbitGachaMod implements ClientModInitializer {
     }
 
     private void handleReItem(String raw) {
-        // [GYULRE_ITEM]|id|kind|cat|name|subInfo|price|dailyPrice|area|status|members|overdue|debt
+        // [GYULRE_ITEM]|id|kind|cat|rentType|name|subInfo|price|weekPrice|area|status|members|overdue|debt
         String[] p = raw.split("\\|", -1);
-        if (p.length >= 13) {
+        if (p.length >= 14) {
             reBuffer.add(new RealEstateScreen.PlotEntry(
-                    p[1], p[2], p[3], p[4], p[5],
-                    parseLong(p[6], 0), parseLong(p[7], 0), (int) parseLong(p[8], 0),
-                    p[9], p[10], "1".equals(p[11]), parseLong(p[12], 0)
+                    p[1], p[2], p[3], p[4], p[5], p[6],
+                    parseLong(p[7], 0), parseLong(p[8], 0), (int) parseLong(p[9], 0),
+                    p[10], p[11], "1".equals(p[12]), parseLong(p[13], 0)
             ));
         }
     }
