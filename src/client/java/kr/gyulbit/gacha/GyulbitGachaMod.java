@@ -24,6 +24,10 @@ public class GyulbitGachaMod implements ClientModInitializer {
     public static BlacksmithScreen activeBlacksmithScreen = null;
     public static RealEstateScreen activeRealEstateScreen = null;
     public static LifeSkillScreen activeLifeSkillScreen = null;
+    public static MarketBoardScreen activeMarketScreen = null;
+    public static AuctionScreen activeAuctionScreen = null;
+    public static MailboxScreen activeMailboxScreen = null;
+    public static ArcadeScreen activeArcadeScreen = null;
 
     public static long playerMoney = 0;
     public static long playerCash = 0;
@@ -76,6 +80,17 @@ public class GyulbitGachaMod implements ClientModInitializer {
     public static String pendingReTab = "owned";
     public static final List<LifeSkillScreen.SkillEntry> skillBuffer = new ArrayList<>();
 
+    // 3단계 동적 스트리밍 버퍼 (실시간 시세판 / 유저 경매장 / 마법 우편함)
+    public static final List<MarketBoardScreen.MarketEntry> mktBuffer = new ArrayList<>();
+    public static long pendingMktRemain = 0;
+    public static String pendingMktUpd = "-";
+    public static String pendingMktTopNorm = "";
+    public static String pendingMktTopCrop = "";
+    public static final List<AuctionScreen.AuctionEntry> ahBuffer = new ArrayList<>();
+    public static String pendingAhTab = "browse";
+    public static final List<MailboxScreen.MailEntry> mailBuffer = new ArrayList<>();
+    public static String pendingMailTab = "inbox";
+
     // 로딩 화면 종료 전 채팅·팝업 완전 차단 방패 (MC 26.3 안전 틱 카운터 방식)
     private static boolean clientReadySent = false;
     private static int inWorldTicks = 0;
@@ -97,6 +112,10 @@ public class GyulbitGachaMod implements ClientModInitializer {
                 activeBlacksmithScreen = null;
                 activeRealEstateScreen = null;
                 activeLifeSkillScreen = null;
+                activeMarketScreen = null;
+                activeAuctionScreen = null;
+                activeMailboxScreen = null;
+                activeArcadeScreen = null;
                 clientReadySent = false;
                 inWorldTicks = 0;
                 return;
@@ -244,6 +263,24 @@ public class GyulbitGachaMod implements ClientModInitializer {
                 });
                 return false;
             }
+
+            // === 3단계: 실시간 시세판 프로토콜 ===
+            if (raw.startsWith("[GYULMKT_BEGIN]|")) { handleMktBegin(raw); return false; }
+            if (raw.startsWith("[GYULMKT_ITEM]|")) { handleMktItem(raw); return false; }
+            if (raw.startsWith("[GYULMKT_END]|")) { handleMktEnd(raw); return false; }
+
+            // === 3단계: 유저 경매장 프로토콜 ===
+            if (raw.startsWith("[GYULAH_BEGIN]|")) { handleAhBegin(raw); return false; }
+            if (raw.startsWith("[GYULAH_ITEM]|")) { handleAhItem(raw); return false; }
+            if (raw.startsWith("[GYULAH_END]|")) { handleAhEnd(raw); return false; }
+
+            // === 3단계: 마법 우편함 프로토콜 ===
+            if (raw.startsWith("[GYULMAIL_BEGIN]|")) { handleMailBegin(raw); return false; }
+            if (raw.startsWith("[GYULMAIL_ITEM]|")) { handleMailItem(raw); return false; }
+            if (raw.startsWith("[GYULMAIL_END]|")) { handleMailEnd(raw); return false; }
+
+            // === 3단계: 네온 오락실 프로토콜 ===
+            if (raw.startsWith("[GYULARC_SYNC]|")) { handleArcSync(raw); return false; }
 
             // 로딩 화면 진행 중에는 일반 채팅창 출력 완전 차단 (로딩 완료 후 정상 표시)
             if (!clientReadySent) {
@@ -724,6 +761,166 @@ public class GyulbitGachaMod implements ClientModInitializer {
                 activeScreen = gs;
                 mc.gui.setScreen(gs);
                 gs.startRevealSequence(banner, items);
+            }
+        });
+    }
+
+    // ================= 3단계: 실시간 시세판 패킷 =================
+    private void handleMktBegin(String raw) {
+        // [GYULMKT_BEGIN]|money|remainSec|lastUpd|topNorm|topCrop
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 2) playerMoney = parseLong(p[1], playerMoney);
+        pendingMktRemain = (p.length >= 3) ? parseLong(p[2], 0) : 0;
+        pendingMktUpd = (p.length >= 4) ? p[3] : "-";
+        pendingMktTopNorm = (p.length >= 5) ? p[4] : "";
+        pendingMktTopCrop = (p.length >= 6) ? p[5] : "";
+        mktBuffer.clear();
+    }
+
+    private void handleMktItem(String raw) {
+        // [GYULMKT_ITEM]|id|kind|name|base|cur|s2|s3|mult|prev|have|hot|cold
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 13) {
+            mktBuffer.add(new MarketBoardScreen.MarketEntry(
+                    p[1], p[2], p[3],
+                    parseLong(p[4], 1), parseLong(p[5], 1), parseLong(p[6], 0), parseLong(p[7], 0),
+                    (int) parseLong(p[8], 100), (int) parseLong(p[9], 100),
+                    (int) parseLong(p[10], 0), "1".equals(p[11]), "1".equals(p[12])
+            ));
+        }
+    }
+
+    private void handleMktEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        boolean celeb = (p.length >= 5) && "1".equals(p[4]);
+        List<MarketBoardScreen.MarketEntry> copy = new ArrayList<>(mktBuffer);
+        long rem = pendingMktRemain;
+        String upd = pendingMktUpd;
+        String tn = pendingMktTopNorm;
+        String tc = pendingMktTopCrop;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeMarketScreen != null) {
+                activeMarketScreen.updateBoard(copy, rem, upd, tn, tc, toast, isErr, celeb);
+            } else {
+                playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f, 1.25f);
+                MarketBoardScreen sc = new MarketBoardScreen(copy, rem, upd, tn, tc);
+                activeMarketScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
+        });
+    }
+
+    // ================= 3단계: 유저 경매장 패킷 =================
+    private void handleAhBegin(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 2) playerMoney = parseLong(p[1], playerMoney);
+        pendingAhTab = (p.length >= 3 && !p[2].isEmpty()) ? p[2] : "browse";
+        ahBuffer.clear();
+    }
+
+    private void handleAhItem(String raw) {
+        // [GYULAH_ITEM]|id|itemName|amount|price|seller|time|isMine|extra
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 9) {
+            ahBuffer.add(new AuctionScreen.AuctionEntry(
+                    p[1], p[2], (int) parseLong(p[3], 1), parseLong(p[4], 0),
+                    p[5], p[6], "1".equals(p[7]), p[8]
+            ));
+        }
+    }
+
+    private void handleAhEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        boolean celeb = (p.length >= 5) && "1".equals(p[4]);
+        List<AuctionScreen.AuctionEntry> copy = new ArrayList<>(ahBuffer);
+        String tab = pendingAhTab;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeAuctionScreen != null) {
+                activeAuctionScreen.updateEntries(copy, toast, isErr, celeb);
+            } else {
+                playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.75f, 1.2f);
+                AuctionScreen sc = new AuctionScreen(copy, tab);
+                activeAuctionScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
+        });
+    }
+
+    // ================= 3단계: 마법 우편함 패킷 =================
+    private void handleMailBegin(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 2) playerMoney = parseLong(p[1], playerMoney);
+        pendingMailTab = (p.length >= 3 && !p[2].isEmpty()) ? p[2] : "inbox";
+        mailBuffer.clear();
+    }
+
+    private void handleMailItem(String raw) {
+        // [GYULMAIL_ITEM]|id|sender|itemName|itemAmt|money|time
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 7) {
+            mailBuffer.add(new MailboxScreen.MailEntry(
+                    p[1], p[2], p[3], (int) parseLong(p[4], 0), parseLong(p[5], 0), p[6]
+            ));
+        }
+    }
+
+    private void handleMailEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        boolean celeb = (p.length >= 5) && "1".equals(p[4]);
+        List<MailboxScreen.MailEntry> copy = new ArrayList<>(mailBuffer);
+        String tab = pendingMailTab;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeMailboxScreen != null) {
+                activeMailboxScreen.updateMails(copy, toast, isErr, celeb);
+            } else {
+                playSound(SoundEvents.BOOK_PAGE_TURN, 0.8f, 1.2f);
+                MailboxScreen sc = new MailboxScreen(copy, tab);
+                activeMailboxScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
+        });
+    }
+
+    // ================= 3단계: 네온 오락실 패킷 =================
+    private void handleArcSync(String raw) {
+        // [GYULARC_SYNC]|money|bSnake|bMole|bRps|bPong|openFlag|toast|isErr|celeb
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 6) {
+            playerMoney = parseLong(p[1], playerMoney);
+        }
+        int b1 = (p.length >= 3) ? (int) parseLong(p[2], 0) : 0;
+        int b2 = (p.length >= 4) ? (int) parseLong(p[3], 0) : 0;
+        int b3 = (p.length >= 5) ? (int) parseLong(p[4], 0) : 0;
+        int b4 = (p.length >= 6) ? (int) parseLong(p[5], 0) : 0;
+        boolean open = (p.length >= 7) && "1".equals(p[6]);
+        String toast = (p.length >= 8) ? p[7] : "";
+        boolean isErr = (p.length >= 9) && "1".equals(p[8]);
+        boolean celeb = (p.length >= 10) && "1".equals(p[9]);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeArcadeScreen != null) {
+                activeArcadeScreen.syncBest(b1, b2, b3, b4, toast, isErr, celeb);
+            } else {
+                playSound(SoundEvents.NOTE_BLOCK_PLING.value(), 0.75f, 1.35f);
+                ArcadeScreen sc = new ArcadeScreen(b1, b2, b3, b4);
+                activeArcadeScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
             }
         });
     }
