@@ -100,6 +100,10 @@ public class UnifiedShopScreen extends Screen {
         SPECIFIC_ICONS.put("fm_rep_tire", icRep);
         SPECIFIC_ICONS.put("fm_rep_engine", icRep);
         SPECIFIC_ICONS.put("fm_rep_all", icRep);
+        String[] furns = {"chair", "sofa", "table", "streetlamp", "mailbox", "plant_stand", "bookshelf", "bench", "cafesign", "moodlamp"};
+        for (String f : furns) {
+            SPECIFIC_ICONS.put("furn_" + f, GyulUiKit.tex("icon_furn_" + f + ".png"));
+        }
     }
 
     // 바닐라 영문 아이템명 -> 한글 번역 사전
@@ -394,6 +398,8 @@ public class UnifiedShopScreen extends Screen {
         if (hasHangul(raw)) return raw;
         String key = raw.trim().toLowerCase(Locale.ROOT).replace('_', ' ').replaceAll("\\s+", " ");
         if (key.startsWith("minecraft:")) key = key.substring(10);
+        int orIdx = key.indexOf(" or ");
+        if (orIdx > 0) key = key.substring(0, orIdx).trim();
         if (key.startsWith("a ")) key = key.substring(2);
         else if (key.startsWith("an ")) key = key.substring(3);
         String direct = KO_MAP.get(key);
@@ -597,6 +603,9 @@ public class UnifiedShopScreen extends Screen {
             set.add("작물 판매(시세)");
             set.add("화분·스프링클러");
             set.add("농기계·연료");
+        }
+        if ("build".equals(mainCat)) {
+            set.add("가구·인테리어");
         }
         for (ShopItemEntry it : allItems) {
             if (mainCat.equals(it.cat()) && it.subCat() != null && !it.subCat().isEmpty()) {
