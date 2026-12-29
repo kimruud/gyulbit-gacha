@@ -20,6 +20,10 @@ public class GyulbitGachaMod implements ClientModInitializer {
     public static AttendanceScreen activeAttendScreen = null;
     public static QuestScreen activeQuestScreen = null;
     public static ManualScreen activeManualScreen = null;
+    public static CookingScreen activeCookingScreen = null;
+    public static BlacksmithScreen activeBlacksmithScreen = null;
+    public static RealEstateScreen activeRealEstateScreen = null;
+    public static LifeSkillScreen activeLifeSkillScreen = null;
 
     public static long playerMoney = 0;
     public static long playerCash = 0;
@@ -62,6 +66,12 @@ public class GyulbitGachaMod implements ClientModInitializer {
     public static int questTotalCleared = 0;
     public static int questActiveCount = 0;
 
+    // 2단계 동적 스트리밍 버퍼 (요리 / 부동산 / 생활 스킬)
+    public static final List<CookingScreen.RecipeEntry> cookBuffer = new ArrayList<>();
+    public static final List<RealEstateScreen.PlotEntry> reBuffer = new ArrayList<>();
+    public static String pendingReTab = "owned";
+    public static final List<LifeSkillScreen.SkillEntry> skillBuffer = new ArrayList<>();
+
     // 로딩 화면 종료 전 채팅·팝업 완전 차단 방패 (MC 26.3 안전 틱 카운터 방식)
     private static boolean clientReadySent = false;
     private static int inWorldTicks = 0;
@@ -79,6 +89,10 @@ public class GyulbitGachaMod implements ClientModInitializer {
                 activeAttendScreen = null;
                 activeQuestScreen = null;
                 activeManualScreen = null;
+                activeCookingScreen = null;
+                activeBlacksmithScreen = null;
+                activeRealEstateScreen = null;
+                activeLifeSkillScreen = null;
                 clientReadySent = false;
                 inWorldTicks = 0;
                 return;
@@ -173,12 +187,215 @@ public class GyulbitGachaMod implements ClientModInitializer {
                 return false;
             }
 
+            // === 2단계: 특제 요리 프로토콜 ===
+            if (raw.startsWith("[GYULCOOK_BEGIN]")) { cookBuffer.clear(); return false; }
+            if (raw.startsWith("[GYULCOOK_ITEM]|")) { handleCookItem(raw); return false; }
+            if (raw.startsWith("[GYULCOOK_END]|")) { handleCookEnd(raw); return false; }
+            if (raw.startsWith("[GYULCOOK_ERR]|")) {
+                String err = raw.substring("[GYULCOOK_ERR]|".length());
+                Minecraft.getInstance().execute(() -> {
+                    playSound(SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+                    if (activeCookingScreen != null) activeCookingScreen.showToast(err, true);
+                });
+                return false;
+            }
+
+            // === 2단계: RPG 대장간(수리·강화) 프로토콜 ===
+            if (raw.startsWith("[GYULBS_OPEN]|")) { handleBlacksmithPacket(raw, true); return false; }
+            if (raw.startsWith("[GYULBS_SYNC]|")) { handleBlacksmithPacket(raw, false); return false; }
+            if (raw.startsWith("[GYULBS_ERR]|")) {
+                String err = raw.substring("[GYULBS_ERR]|".length());
+                Minecraft.getInstance().execute(() -> {
+                    playSound(SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+                    if (activeBlacksmithScreen != null) activeBlacksmithScreen.showToast(err, true);
+                });
+                return false;
+            }
+
+            // === 2단계: 부동산 통합 관리 프로토콜 ===
+            if (raw.startsWith("[GYULRE_BEGIN]|")) { handleReBegin(raw); return false; }
+            if (raw.startsWith("[GYULRE_ITEM]|")) { handleReItem(raw); return false; }
+            if (raw.startsWith("[GYULRE_END]|")) { handleReEnd(raw); return false; }
+            if (raw.startsWith("[GYULRE_ERR]|")) {
+                String err = raw.substring("[GYULRE_ERR]|".length());
+                Minecraft.getInstance().execute(() -> {
+                    playSound(SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+                    if (activeRealEstateScreen != null) activeRealEstateScreen.showToast(err, true);
+                });
+                return false;
+            }
+
+            // === 2단계: 생활 스킬 도감 프로토콜 ===
+            if (raw.startsWith("[GYULSKILL_BEGIN]")) { skillBuffer.clear(); return false; }
+            if (raw.startsWith("[GYULSKILL_ITEM]|")) { handleSkillItem(raw); return false; }
+            if (raw.startsWith("[GYULSKILL_END]|")) { handleSkillEnd(raw); return false; }
+            if (raw.startsWith("[GYULSKILL_ERR]|")) {
+                String err = raw.substring("[GYULSKILL_ERR]|".length());
+                Minecraft.getInstance().execute(() -> {
+                    playSound(SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+                    if (activeLifeSkillScreen != null) activeLifeSkillScreen.showToast(err, true);
+                });
+                return false;
+            }
+
             // 로딩 화면 진행 중에는 일반 채팅창 출력 완전 차단 (로딩 완료 후 정상 표시)
             if (!clientReadySent) {
                 return false;
             }
 
             return true;
+        });
+    }
+
+    // ================= 2단계: 특제 요리 패킷 =================
+    private void handleCookItem(String raw) {
+        // [GYULCOOK_ITEM]|id|name|effect|ingredients|canCraft
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 6) {
+            cookBuffer.add(new CookingScreen.RecipeEntry(
+                    (int) parseLong(p[1], 1), p[2], p[3], p[4], "1".equals(p[5])
+            ));
+        }
+    }
+
+    private void handleCookEnd(String raw) {
+        // [GYULCOOK_END]|openFlag|toast|isErr|celebrate
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        boolean celeb = (p.length >= 5) && "1".equals(p[4]);
+        List<CookingScreen.RecipeEntry> copy = new ArrayList<>(cookBuffer);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeCookingScreen != null) {
+                activeCookingScreen.syncRecipes(copy, toast, isErr, celeb);
+            } else {
+                playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f, 1.2f);
+                CookingScreen sc = new CookingScreen(copy);
+                activeCookingScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
+        });
+    }
+
+    // ================= 2단계: RPG 대장간(수리·강화) 패킷 =================
+    private void handleBlacksmithPacket(String raw, boolean open) {
+        // [TAG]|money|tab|itemName|canRep|curDur|maxDur|tierLabel|c30|c60|c100|canEnh|enhCat|enhLv|enhRate|enhCost|toast|isErr|resCode
+        String[] p = raw.split("\\|", -1);
+        if (p.length < 16) return;
+        playerMoney = parseLong(p[1], playerMoney);
+        String tab = p[2].isEmpty() ? "repair" : p[2];
+        String itemName = p[3];
+        boolean canRep = "1".equals(p[4]);
+        int curDur = (int) parseLong(p[5], 0);
+        int maxDur = (int) parseLong(p[6], 0);
+        String tierLabel = p[7];
+        long c30 = parseLong(p[8], 0);
+        long c60 = parseLong(p[9], 0);
+        long c100 = parseLong(p[10], 0);
+        boolean canEnh = "1".equals(p[11]);
+        String enhCat = p[12];
+        int enhLv = (int) parseLong(p[13], 0);
+        int enhRate = (int) parseLong(p[14], 0);
+        long enhCost = parseLong(p[15], 0);
+        String toast = (p.length >= 17) ? p[16] : "";
+        boolean isErr = (p.length >= 18) && "1".equals(p[17]);
+        int resCode = (p.length >= 19) ? (int) parseLong(p[18], 0) : 0;
+
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (open || activeBlacksmithScreen == null) {
+                playSound(SoundEvents.ANVIL_PLACE, 0.6f, 1.15f);
+                BlacksmithScreen sc = new BlacksmithScreen(tab);
+                activeBlacksmithScreen = sc;
+                mc.gui.setScreen(sc);
+                sc.syncState(itemName, canRep, curDur, maxDur, tierLabel, c30, c60, c100,
+                        canEnh, enhCat, enhLv, enhRate, enhCost, toast, isErr, resCode);
+            } else {
+                activeBlacksmithScreen.syncState(itemName, canRep, curDur, maxDur, tierLabel, c30, c60, c100,
+                        canEnh, enhCat, enhLv, enhRate, enhCost, toast, isErr, resCode);
+            }
+        });
+    }
+
+    // ================= 2단계: 부동산 통합 관리 패킷 =================
+    private void handleReBegin(String raw) {
+        // [GYULRE_BEGIN]|money|tab
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 2) playerMoney = parseLong(p[1], playerMoney);
+        pendingReTab = (p.length >= 3 && !p[2].isEmpty()) ? p[2] : "owned";
+        reBuffer.clear();
+    }
+
+    private void handleReItem(String raw) {
+        // [GYULRE_ITEM]|id|kind|cat|name|subInfo|price|dailyPrice|area|status|members|overdue|debt
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 13) {
+            reBuffer.add(new RealEstateScreen.PlotEntry(
+                    p[1], p[2], p[3], p[4], p[5],
+                    parseLong(p[6], 0), parseLong(p[7], 0), (int) parseLong(p[8], 0),
+                    p[9], p[10], "1".equals(p[11]), parseLong(p[12], 0)
+            ));
+        }
+    }
+
+    private void handleReEnd(String raw) {
+        // [GYULRE_END]|openFlag|toast|isErr|celebrate
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        boolean celeb = (p.length >= 5) && "1".equals(p[4]);
+        List<RealEstateScreen.PlotEntry> copy = new ArrayList<>(reBuffer);
+        String tab = pendingReTab;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeRealEstateScreen != null) {
+                activeRealEstateScreen.updateEntries(copy, toast, isErr, celeb);
+            } else {
+                playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f, 1.2f);
+                RealEstateScreen sc = new RealEstateScreen(copy, tab);
+                activeRealEstateScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
+        });
+    }
+
+    // ================= 2단계: 생활 스킬 도감 패킷 =================
+    private void handleSkillItem(String raw) {
+        // [GYULSKILL_ITEM]|key|name|level|xp|needXp|buffName|buffDesc|nextMilestone
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 9) {
+            skillBuffer.add(new LifeSkillScreen.SkillEntry(
+                    p[1], p[2], (int) parseLong(p[3], 1),
+                    parseLong(p[4], 0), parseLong(p[5], 100),
+                    p[6], p[7], p[8]
+            ));
+        }
+    }
+
+    private void handleSkillEnd(String raw) {
+        // [GYULSKILL_END]|openFlag|toast|isErr|celebrate
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        boolean celeb = (p.length >= 5) && "1".equals(p[4]);
+        List<LifeSkillScreen.SkillEntry> copy = new ArrayList<>(skillBuffer);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeLifeSkillScreen != null) {
+                activeLifeSkillScreen.syncSkills(copy, toast, isErr, celeb);
+            } else {
+                playSound(SoundEvents.BOOK_PAGE_TURN, 0.8f, 1.15f);
+                LifeSkillScreen sc = new LifeSkillScreen(copy);
+                activeLifeSkillScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
         });
     }
 
