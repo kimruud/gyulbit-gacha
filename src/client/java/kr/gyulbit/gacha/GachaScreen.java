@@ -1055,27 +1055,18 @@ public class GachaScreen extends Screen {
         boolean hover = mx >= x && mx <= x + w && my >= y && my <= y + h;
         int tCol = hover ? brighten(topCol, 28) : topCol;
         int bCol = hover ? brighten(botCol, 22) : botCol;
-        int brd = hover ? 0xFFFFFFFF : borderCol;
-
-        g.fill(x, y + 2, x + w, y + h + 2, 0x66000000);
-        g.fillGradient(x, y, x + w, y + h, tCol, bCol);
-        g.fill(x + 2, y + 1, x + w - 2, y + 2, 0x55FFFFFF);
-        drawBorder(g, x, y, w, h, brd);
-        g.centeredText(this.font, label, x + w / 2, y + (h - 8) / 2, 0xFFFFFFFF);
+        GyulUiKit.drawPillButton(g, this.font, x, y, w, h, label, tCol, bCol, borderCol, hover, true);
         hits.add(new HitRect(x, y, w, h, onClick));
     }
 
     private void drawPill(GuiGraphicsExtractor g, int x, int y, int w, int h, int bg, int border, String text) {
-        g.fill(x, y, x + w, y + h, bg);
-        drawBorder(g, x, y, w, h, border);
+        GyulUiKit.fillRounded(g, x, y, w, h, bg, GyulUiKit.withAlpha(GyulUiKit.darken(bg, 0.72f), (bg >>> 24) & 0xFF));
+        GyulUiKit.drawRoundedBorder(g, x, y, w, h, border);
         g.centeredText(this.font, text, x + w / 2, y + (h - 8) / 2, 0xFFFFFFFF);
     }
 
     private void drawBorder(GuiGraphicsExtractor g, int x, int y, int w, int h, int col) {
-        g.fill(x, y, x + w, y + 1, col);
-        g.fill(x, y + h - 1, x + w, y + h, col);
-        g.fill(x, y, x + 1, y + h, col);
-        g.fill(x + w - 1, y, x + w, y + h, col);
+        GyulUiKit.drawRoundedBorder(g, x, y, w, h, col);
     }
 
     private int brighten(int argb, int amt) {
