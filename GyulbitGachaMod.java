@@ -1,0 +1,504 @@
+package kr.gyulbit.gacha;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.Holder;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class GyulbitGachaMod implements ClientModInitializer {
+    public static GachaScreen activeScreen = null;
+    public static CashShopScreen activeCashScreen = null;
+    public static UnifiedShopScreen activeShopScreen = null;
+    public static BankScreen activeBankScreen = null;
+    public static AttendanceScreen activeAttendScreen = null;
+    public static QuestScreen activeQuestScreen = null;
+    public static ManualScreen activeManualScreen = null;
+
+    public static long playerMoney = 0;
+    public static long playerCash = 0;
+    public static int playerTokens = 0;
+    public static int playerPulls = 0;
+
+    // 캐시 상점 실시간 동기화 상태
+    public static long cashTotal = 0;
+    public static long cashWhaleGoal = 50000;
+    public static boolean cashNickOwned = false;
+    public static String cashNickColor = "기본";
+    public static boolean cashWhaleUnlocked = false;
+    public static boolean cashWhaleActive = false;
+    public static boolean cashAuraOwned = false;
+    public static boolean cashAuraOn = false;
+    public static int cashRenameCnt = 0;
+    public static boolean cashVault2 = false;
+    public static boolean cashVault3 = false;
+
+    // 귤빛은행 실시간 동기화 상태
+    public static long bankBal = 0;
+    public static long bankSavBal = 0;
+    public static String bankSavDue = "가입 내역 없음";
+    public static long bankLoanBal = 0;
+    public static String bankLoanDue = "대출 내역 없음";
+    public static boolean bankLoanOverdue = false;
+
+    // 출석체크 실시간 동기화 상태
+    public static int attendDayCount = 0;
+    public static int attendTotalCount = 0;
+    public static boolean attendClaimedToday = false;
+    public static String attendTodayDate = "";
+
+    // 통합 상점 동적 스트리밍 버퍼
+    public static final List<UnifiedShopScreen.ShopItemEntry> shopItemsBuffer = new ArrayList<>();
+    public static String pendingShopCat = "farm";
+
+    // 퀘스트 동적 스트리밍 버퍼
+    public static final List<QuestScreen.QuestEntry> questItemsBuffer = new ArrayList<>();
+    public static int questTotalCleared = 0;
+    public static int questActiveCount = 0;
+
+    // 로딩 화면 종료 전 채팅·팝업 완전 차단 방패 (MC 26.3 안전 틱 카운터 방식)
+    private static boolean clientReadySent = false;
+    private static int inWorldTicks = 0;
+
+    public record PullItem(String tier, String name, String quote, boolean isNew, String badge) {}
+
+    @Override
+    public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player == null) {
+                activeScreen = null;
+                activeCashScreen = null;
+                activeShopScreen = null;
+                activeBankScreen = null;
+                activeAttendScreen = null;
+                activeQuestScreen = null;
+                activeManualScreen = null;
+                clientReadySent = false;
+                inWorldTicks = 0;
+                return;
+            }
+
+            if (!clientReadySent) {
+                inWorldTicks++;
+                // 월드 진입 및 로딩 화면 종료 후 약 2.5초(50틱) 안정화 시점에 채팅·출첵 일괄 해제
+                if (inWorldTicks >= 50) {
+                    clientReadySent = true;
+                    sendServerCommand("gyul_client_ready");
+                }
+            }
+        });
+
+        // 서버 <-> 클라이언트 숨김 동기화 프로토콜 + 로딩 중 채팅 완전 차단
+        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+            if (overlay) return true;
+            String raw = message.getString();
+            if (raw == null) return true;
+
+            // === 뽑기(가챠) 프로토콜 ===
+            if (raw.startsWith("[GYULGACHA_OPEN]|")) { handleOpenPacket(raw); return false; }
+            if (raw.startsWith("[GYULGACHA_SYNC]|")) { handleSyncPacket(raw); return false; }
+            if (raw.startsWith("[GYULGACHA_RES]|")) { handleResultPacket(raw); return false; }
+            if (raw.startsWith("[GYULGACHA_ERR]|")) {
+                String err = raw.substring("[GYULGACHA_ERR]|".length());
+                Minecraft.getInstance().execute(() -> {
+                    playSound(SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+                    if (activeScreen != null) activeScreen.showToast(err);
+                });
+                return false;
+            }
+
+            // === 프리미엄 캐시 부티크 프로토콜 ===
+            if (raw.startsWith("[GYULCASH_OPEN]|")) { handleCashOpenPacket(raw); return false; }
+            if (raw.startsWith("[GYULCASH_SYNC]|")) { handleCashSyncPacket(raw); return false; }
+            if (raw.startsWith("[GYULCASH_ERR]|")) {
+                String err = raw.substring("[GYULCASH_ERR]|".length());
+                Minecraft.getInstance().execute(() -> {
+                    playSound(SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+                    if (activeCashScreen != null) activeCashScreen.showToast(err, true);
+                });
+                return false;
+            }
+
+            // === 통합 상점 프로토콜 ===
+            if (raw.startsWith("[GYULSHOP_BEGIN]|")) { handleShopBegin(raw); return false; }
+            if (raw.startsWith("[GYULSHOP_ITEM]|")) { handleShopItem(raw); return false; }
+            if (raw.startsWith("[GYULSHOP_END]")) { handleShopEnd(); return false; }
+            if (raw.startsWith("[GYULSHOP_SYNC]|")) { handleShopSync(raw); return false; }
+            if (raw.startsWith("[GYULSHOP_ERR]|")) {
+                String err = raw.substring("[GYULSHOP_ERR]|".length());
+                Minecraft.getInstance().execute(() -> {
+                    playSound(SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+                    if (activeShopScreen != null) activeShopScreen.showToast(err, true);
+                });
+                return false;
+            }
+
+            // === 귤빛은행 프로토콜 ===
+            if (raw.startsWith("[GYULBANK_OPEN]|")) { handleBankPacket(raw, true); return false; }
+            if (raw.startsWith("[GYULBANK_SYNC]|")) { handleBankPacket(raw, false); return false; }
+            if (raw.startsWith("[GYULBANK_ERR]|")) {
+                String err = raw.substring("[GYULBANK_ERR]|".length());
+                Minecraft.getInstance().execute(() -> {
+                    playSound(SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+                    if (activeBankScreen != null) activeBankScreen.showToast(err, true);
+                });
+                return false;
+            }
+
+            // === 출석체크 프로토콜 ===
+            if (raw.startsWith("[GYULATT_OPEN]|")) { handleAttendPacket(raw, true); return false; }
+            if (raw.startsWith("[GYULATT_SYNC]|")) { handleAttendPacket(raw, false); return false; }
+
+            // === 퀘스트 도감 프로토콜 ===
+            if (raw.startsWith("[GYULQUEST_BEGIN]|")) { handleQuestBegin(raw); return false; }
+            if (raw.startsWith("[GYULQUEST_ITEM]|")) { handleQuestItem(raw); return false; }
+            if (raw.startsWith("[GYULQUEST_END]")) { handleQuestEnd(); return false; }
+            if (raw.startsWith("[GYULQUEST_TOAST]|")) { handleQuestToast(raw); return false; }
+
+            // === 튜토리얼 매뉴얼 프로토콜 ===
+            if (raw.startsWith("[GYULMANUAL_OPEN]")) {
+                Minecraft mc = Minecraft.getInstance();
+                mc.execute(() -> {
+                    playSound(SoundEvents.BOOK_PAGE_TURN, 0.85f, 1.1f);
+                    ManualScreen sc = new ManualScreen();
+                    activeManualScreen = sc;
+                    mc.gui.setScreen(sc);
+                });
+                return false;
+            }
+
+            // 로딩 화면 진행 중에는 일반 채팅창 출력 완전 차단 (로딩 완료 후 정상 표시)
+            if (!clientReadySent) {
+                return false;
+            }
+
+            return true;
+        });
+    }
+
+    // ================= 통합 상점 패킷 =================
+    private void handleShopBegin(String raw) {
+        // [GYULSHOP_BEGIN]|money|initCat
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 2) playerMoney = parseLong(p[1], playerMoney);
+        pendingShopCat = (p.length >= 3 && !p[2].isEmpty()) ? p[2] : "farm";
+        shopItemsBuffer.clear();
+    }
+
+    private void handleShopItem(String raw) {
+        // [GYULSHOP_ITEM]|id|cat|subCat|name|buyPrice|sellPrice|shopKey|slotKey|desc
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 9) {
+            shopItemsBuffer.add(new UnifiedShopScreen.ShopItemEntry(
+                    p[1], p[2], p[3], p[4],
+                    parseLong(p[5], 0), parseLong(p[6], 0),
+                    p[7], p[8], (p.length >= 10 ? p[9] : "")
+            ));
+        }
+    }
+
+    private void handleShopEnd() {
+        List<UnifiedShopScreen.ShopItemEntry> copy = new ArrayList<>(shopItemsBuffer);
+        String cat = pendingShopCat;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (activeShopScreen != null) {
+                activeShopScreen.updateItems(copy);
+            } else {
+                playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f, 1.25f);
+                UnifiedShopScreen sc = new UnifiedShopScreen(copy, cat);
+                activeShopScreen = sc;
+                mc.gui.setScreen(sc);
+            }
+        });
+    }
+
+    private void handleShopSync(String raw) {
+        // [GYULSHOP_SYNC]|money|toast|isSuccess
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 2) playerMoney = parseLong(p[1], playerMoney);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean ok = (p.length < 4) || !"0".equals(p[3]);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (activeShopScreen != null) {
+                if (ok) {
+                    playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.8f, 1.3f);
+                    activeShopScreen.triggerTradeBurst();
+                } else {
+                    playSound(SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+                }
+                if (!toast.isEmpty()) activeShopScreen.showToast(toast, !ok);
+            }
+        });
+    }
+
+    // ================= 귤빛은행 패킷 =================
+    private void handleBankPacket(String raw, boolean open) {
+        // [TAG]|money|bankBal|savBal|savDue|loanBal|loanDue|loanOverdue|toast|initTab
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 8) {
+            playerMoney = parseLong(p[1], playerMoney);
+            bankBal = parseLong(p[2], bankBal);
+            bankSavBal = parseLong(p[3], bankSavBal);
+            bankSavDue = p[4].isEmpty() ? "가입 내역 없음" : p[4];
+            bankLoanBal = parseLong(p[5], bankLoanBal);
+            bankLoanDue = p[6].isEmpty() ? "대출 내역 없음" : p[6];
+            bankLoanOverdue = "1".equals(p[7]);
+        }
+        String toast = (p.length >= 9) ? p[8] : "";
+        String tab = (p.length >= 10) ? p[9] : "tx";
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (open) {
+                playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.75f, 1.15f);
+                BankScreen sc = new BankScreen(tab);
+                activeBankScreen = sc;
+                mc.gui.setScreen(sc);
+            } else if (activeBankScreen != null) {
+                playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.8f, 1.25f);
+                activeBankScreen.triggerSuccessFx();
+                if (!toast.isEmpty()) activeBankScreen.showToast(toast, false);
+            }
+        });
+    }
+
+    // ================= 출석체크 패킷 =================
+    private void handleAttendPacket(String raw, boolean open) {
+        // [TAG]|dayCount|totalCount|claimedToday|todayDate|toast|celebrate
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 5) {
+            attendDayCount = (int) parseLong(p[1], 0);
+            attendTotalCount = (int) parseLong(p[2], 0);
+            attendClaimedToday = "1".equals(p[3]);
+            attendTodayDate = p[4];
+        }
+        String toast = (p.length >= 6) ? p[5] : "";
+        boolean celeb = (p.length >= 7) && "1".equals(p[6]);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (open) {
+                playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f, 1.3f);
+                AttendanceScreen sc = new AttendanceScreen();
+                activeAttendScreen = sc;
+                mc.gui.setScreen(sc);
+            } else if (activeAttendScreen != null) {
+                if (celeb) {
+                    playSound(SoundEvents.PLAYER_LEVELUP, 0.85f, 1.3f);
+                    activeAttendScreen.triggerClaimCelebration();
+                }
+                if (!toast.isEmpty()) activeAttendScreen.showToast(toast, !celeb);
+            }
+        });
+    }
+
+    // ================= 퀘스트 도감 패킷 =================
+    private void handleQuestBegin(String raw) {
+        // [GYULQUEST_BEGIN]|cleared|activeCnt
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 3) {
+            questTotalCleared = (int) parseLong(p[1], 0);
+            questActiveCount = (int) parseLong(p[2], 0);
+        }
+        questItemsBuffer.clear();
+    }
+
+    private void handleQuestItem(String raw) {
+        // [GYULQUEST_ITEM]|id|cat|name|have|need|money|xp|status|coolText
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 9) {
+            questItemsBuffer.add(new QuestScreen.QuestEntry(
+                    p[1], p[2], p[3],
+                    (int) parseLong(p[4], 0), (int) parseLong(p[5], 1),
+                    parseLong(p[6], 0), (int) parseLong(p[7], 0),
+                    p[8], (p.length >= 10 ? p[9] : "")
+            ));
+        }
+    }
+
+    private void handleQuestEnd() {
+        List<QuestScreen.QuestEntry> copy = new ArrayList<>(questItemsBuffer);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (activeQuestScreen != null) {
+                activeQuestScreen.updateQuests(copy);
+            } else {
+                playSound(SoundEvents.BOOK_PAGE_TURN, 0.85f, 1.15f);
+                QuestScreen sc = new QuestScreen(copy);
+                activeQuestScreen = sc;
+                mc.gui.setScreen(sc);
+            }
+        });
+    }
+
+    private void handleQuestToast(String raw) {
+        // [GYULQUEST_TOAST]|ok|msg
+        String[] p = raw.split("\\|", -1);
+        boolean ok = (p.length >= 2) && "1".equals(p[1]);
+        String msg = (p.length >= 3) ? p[2] : "";
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (activeQuestScreen != null) {
+                if (ok) {
+                    playSound(SoundEvents.PLAYER_LEVELUP, 0.8f, 1.3f);
+                    activeQuestScreen.triggerRewardBurst();
+                } else {
+                    playSound(SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+                }
+                if (!msg.isEmpty()) activeQuestScreen.showToast(msg, !ok);
+            }
+        });
+    }
+
+    // ================= 기존 캐시·뽑기 패킷 =================
+    private void applyCashFields(String[] p) {
+        if (p.length >= 13) {
+            playerCash = parseLong(p[1], playerCash);
+            cashTotal = parseLong(p[2], cashTotal);
+            cashWhaleGoal = parseLong(p[3], 50000);
+            cashNickOwned = "1".equals(p[4]);
+            cashNickColor = p[5].isEmpty() ? "기본" : p[5];
+            cashWhaleUnlocked = "1".equals(p[6]);
+            cashWhaleActive = "1".equals(p[7]);
+            cashAuraOwned = "1".equals(p[8]);
+            cashAuraOn = "1".equals(p[9]);
+            cashRenameCnt = (int) parseLong(p[10], 0);
+            cashVault2 = "1".equals(p[11]);
+            cashVault3 = "1".equals(p[12]);
+        }
+    }
+
+    private void handleCashOpenPacket(String raw) {
+        String[] p = raw.split("\\|", -1);
+        applyCashFields(p);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.75f, 1.2f);
+            CashShopScreen screen = new CashShopScreen();
+            activeCashScreen = screen;
+            mc.gui.setScreen(screen);
+        });
+    }
+
+    private void handleCashSyncPacket(String raw) {
+        String[] p = raw.split("\\|", -1);
+        applyCashFields(p);
+        String toast = (p.length >= 14) ? p[13] : "";
+        String boughtItem = (p.length >= 15) ? p[14] : "";
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (activeCashScreen != null) {
+                if (!boughtItem.isEmpty()) {
+                    playSound(SoundEvents.PLAYER_LEVELUP, 0.85f, 1.25f);
+                    playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.8f, 1.4f);
+                    activeCashScreen.triggerPurchaseCelebration(boughtItem);
+                } else if (!toast.isEmpty()) {
+                    playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f, 1.25f);
+                }
+                if (!toast.isEmpty()) activeCashScreen.showToast(toast, false);
+            }
+        });
+    }
+
+    private void handleOpenPacket(String raw) {
+        String[] p = raw.split("\\|");
+        if (p.length >= 5) {
+            playerMoney = parseLong(p[1], 0);
+            playerCash = parseLong(p[2], 0);
+            playerTokens = (int) parseLong(p[3], 0);
+            playerPulls = (int) parseLong(p[4], 0);
+        }
+        String tab = (p.length >= 6) ? p[5] : "gold";
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f, 1.15f);
+            GachaScreen screen = new GachaScreen(tab);
+            activeScreen = screen;
+            mc.gui.setScreen(screen);
+        });
+    }
+
+    private void handleSyncPacket(String raw) {
+        String[] p = raw.split("\\|");
+        if (p.length >= 5) {
+            playerMoney = parseLong(p[1], playerMoney);
+            playerCash = parseLong(p[2], playerCash);
+            playerTokens = (int) parseLong(p[3], playerTokens);
+            playerPulls = (int) parseLong(p[4], playerPulls);
+        }
+        String toast = (p.length >= 6) ? p[5] : "";
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!toast.isEmpty() && activeScreen != null) {
+                activeScreen.showToast(toast);
+                playSound(SoundEvents.PLAYER_LEVELUP, 0.7f, 1.2f);
+            }
+        });
+    }
+
+    private void handleResultPacket(String raw) {
+        String[] p = raw.split("\\|");
+        if (p.length < 7) return;
+        String banner = p[1];
+        playerMoney = parseLong(p[2], playerMoney);
+        playerCash = parseLong(p[3], playerCash);
+        playerTokens = (int) parseLong(p[4], playerTokens);
+        playerPulls = (int) parseLong(p[5], playerPulls);
+
+        List<PullItem> items = new ArrayList<>();
+        for (int i = 6; i < p.length; i++) {
+            String[] f = p[i].split(";");
+            if (f.length >= 5) {
+                items.add(new PullItem(f[0], f[1], f[2], "1".equals(f[3]), f[4]));
+            }
+        }
+        if (items.isEmpty()) return;
+
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (activeScreen != null) {
+                activeScreen.startRevealSequence(banner, items);
+            } else {
+                GachaScreen gs = new GachaScreen(banner);
+                activeScreen = gs;
+                mc.gui.setScreen(gs);
+                gs.startRevealSequence(banner, items);
+            }
+        });
+    }
+
+    private static long parseLong(String s, long fallback) {
+        try {
+            return Long.parseLong(s.trim());
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    public static void sendServerCommand(String cmdNoSlash) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null && mc.player.connection != null) {
+            mc.player.connection.sendCommand(cmdNoSlash);
+        }
+    }
+
+    public static void playSound(SoundEvent sound, float vol, float pitch) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.getSoundManager() != null) {
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, vol));
+        }
+    }
+
+    public static void playSound(Holder<SoundEvent> sound, float vol, float pitch) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.getSoundManager() != null && sound != null) {
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(sound.value(), pitch, vol));
+        }
+    }
+}
