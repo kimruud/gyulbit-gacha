@@ -265,7 +265,7 @@ public class AuctionScreen extends Screen {
         if (parsedPrice > 0) {
             long fee = (long) Math.floor(parsedPrice * 0.05);
             long net = parsedPrice - fee;
-            g.centeredText(this.font, "판매 시 예상 수령액: " + GyulUiKit.fmtWon(net) + " (수수료 " + GyulUiKit.fmtNum(fee) + "원)",
+            g.centeredText(this.font, "판매 시 예상 수령액: " + GyulUiKit.fmtWon(net) + " (수수료 " + String.format("%,d", fee) + "원)",
                     cx, bodyY + 230, 0xFF6EE7B7);
         }
 
@@ -328,7 +328,7 @@ public class AuctionScreen extends Screen {
                 g.text(this.font, GyulUiKit.trimFit(this.font, title, cw - hsz - 110), tx, cy + 8, 0xFFF8FAFC, true);
                 g.text(this.font, "판매자: " + e.sellerName() + " · " + e.timeStr(), tx, cy + cardH - 15, 0xFFCBD5E1, false);
 
-                String pStr = GyulUiKit.fmtNum(e.price()) + "원";
+                String pStr = String.format("%,d", e.price()) + "원";
                 g.text(this.font, pStr, cx + cw - this.font.width(pStr) - 10, cy + (cardH - 8) / 2, 0xFFFDE047, true);
 
                 final String eid = e.id();
@@ -377,7 +377,7 @@ public class AuctionScreen extends Screen {
             } else {
                 boolean afford = GyulbitGachaMod.playerMoney >= sel.price();
                 GyulUiKit.drawPillButton(g, this.font, rightX + 14, by, bw, 36,
-                        afford ? "🛒 즉시 구매하기 (" + GyulUiKit.fmtNum(sel.price()) + "원)" : "잔액 부족",
+                        afford ? "🛒 즉시 구매하기 (" + String.format("%,d", sel.price()) + "원)" : "잔액 부족",
                         0xFF059669, 0xFF047857, 0xFF34D399, hov, afford);
                 if (afford) {
                     hits.add(new GyulUiKit.HitRect(rightX + 14, by, bw, 36, () -> {

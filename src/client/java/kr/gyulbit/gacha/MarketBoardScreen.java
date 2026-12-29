@@ -218,7 +218,7 @@ public class MarketBoardScreen extends Screen {
                 GyulUiKit.drawProgressBar(g, cx + 8, cy + 20, cardW - 16, 5, ratio, barL, barR, 0xFF0A1412);
 
                 if (selNorm) {
-                    g.text(this.font, GyulUiKit.fmtNum(e.curPrice()) + "원", cx + 8, cy + 30, 0xFFFDE68A, true);
+                    g.text(this.font, String.format("%,d", e.curPrice()) + "원", cx + 8, cy + 30, 0xFFFDE68A, true);
                     String ownStr = "보유 " + e.haveCount() + "개";
                     g.text(this.font, ownStr, cx + cardW - this.font.width(ownStr) - 8, cy + 30,
                             e.haveCount() > 0 ? 0xFF6EE7B7 : 0xFF64748B, false);
@@ -241,9 +241,9 @@ public class MarketBoardScreen extends Screen {
                         }));
                     }
                 } else {
-                    g.text(this.font, "★ " + GyulUiKit.fmtNum(e.curPrice()) + "원", cx + 8, cy + 31, 0xFFE2E8F0, false);
-                    g.text(this.font, "★★ " + GyulUiKit.fmtNum(e.star2Price()) + "원", cx + cardW / 2 - 4, cy + 31, 0xFF93C5FD, false);
-                    g.text(this.font, "★★★ " + GyulUiKit.fmtNum(e.star3Price()) + "원", cx + 8, cy + 47, 0xFFFDE047, true);
+                    g.text(this.font, "★ " + String.format("%,d", e.curPrice()) + "원", cx + 8, cy + 31, 0xFFE2E8F0, false);
+                    g.text(this.font, "★★ " + String.format("%,d", e.star2Price()) + "원", cx + cardW / 2 - 4, cy + 31, 0xFF93C5FD, false);
+                    g.text(this.font, "★★★ " + String.format("%,d", e.star3Price()) + "원", cx + 8, cy + 47, 0xFFFDE047, true);
                     String badge = e.isHot() ? "대박 시세!" : (e.isCold() ? "저점 매수" : "기준 " + e.basePrice() + "원");
                     g.text(this.font, badge, cx + cardW - this.font.width(badge) - 8, cy + 47,
                             e.isHot() ? 0xFFFDE047 : 0xFF94A3B8, false);
