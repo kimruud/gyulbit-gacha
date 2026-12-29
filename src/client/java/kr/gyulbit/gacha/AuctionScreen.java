@@ -130,6 +130,25 @@ public class AuctionScreen extends Screen {
         }
     }
 
+    private static String koItemName(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        String t = raw.trim();
+        for (int i = 0; i < t.length(); i++) {
+            char ch = t.charAt(i);
+            if (ch >= 0xAC00 && ch <= 0xD7A3) return t;
+        }
+        String key = t.toLowerCase(java.util.Locale.ROOT).replace(' ', '_');
+        net.minecraft.locale.Language lang = net.minecraft.locale.Language.getInstance();
+        if (lang.has("item.minecraft." + key)) return lang.getOrDefault("item.minecraft." + key);
+        if (lang.has("block.minecraft." + key)) return lang.getOrDefault("block.minecraft." + key);
+        if (key.endsWith("s")) {
+            String sing = key.substring(0, key.length() - 1);
+            if (lang.has("item.minecraft." + sing)) return lang.getOrDefault("item.minecraft." + sing);
+            if (lang.has("block.minecraft." + sing)) return lang.getOrDefault("block.minecraft." + sing);
+        }
+        return t;
+    }
+
     private void drawPlayerAvatar(GuiGraphicsExtractor g, String name, int x, int y, int sz) {
         Minecraft mc = Minecraft.getInstance();
         PlayerInfo matched = null;
@@ -324,7 +343,7 @@ public class AuctionScreen extends Screen {
                 drawPlayerAvatar(g, e.sellerName(), cx + 8, cy + (cardH - hsz) / 2, hsz);
 
                 int tx = cx + hsz + 18;
-                String title = e.itemName() + (e.amount() > 1 ? " x" + e.amount() : "");
+                String title = koItemName(e.itemName()) + (e.amount() > 1 ? " x" + e.amount() : "");
                 g.text(this.font, GyulUiKit.trimFit(this.font, title, cw - hsz - 110), tx, cy + 8, 0xFFF8FAFC, true);
                 g.text(this.font, "판매자: " + e.sellerName() + " · " + e.timeStr(), tx, cy + cardH - 15, 0xFFCBD5E1, false);
 
@@ -353,7 +372,7 @@ public class AuctionScreen extends Screen {
         if (sel != null) {
             int cx = rightX + rightW / 2;
             drawPlayerAvatar(g, sel.sellerName(), cx - 24, bodyY + 24, 48);
-            g.centeredText(this.font, "✦ " + GyulUiKit.trimFit(this.font, sel.itemName(), rightW - 24) + " ✦", cx, bodyY + 86, 0xFFFDE68A);
+            g.centeredText(this.font, "✦ " + GyulUiKit.trimFit(this.font, koItemName(sel.itemName()), rightW - 24) + " ✦", cx, bodyY + 86, 0xFFFDE68A);
             g.centeredText(this.font, "수량: " + sel.amount() + "개  |  판매자: " + sel.sellerName(), cx, bodyY + 104, 0xFFCBD5E1);
 
             int infoY = bodyY + 124;

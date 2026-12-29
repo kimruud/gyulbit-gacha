@@ -1,5 +1,6 @@
 package kr.gyulbit.gacha;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -598,11 +599,17 @@ public class ArcadeScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if ("snake".equals(mode) && !snOver) {
+            Minecraft mc = Minecraft.getInstance();
             int k = event.key();
-            if ((k == 87 || event.isUp()) && snDy != 1) { snNextDx = 0; snNextDy = -1; return true; }
-            if ((k == 83 || event.isDown()) && snDy != -1) { snNextDx = 0; snNextDy = 1; return true; }
-            if ((k == 65 || event.isLeft()) && snDx != 1) { snNextDx = -1; snNextDy = 0; return true; }
-            if ((k == 68 || event.isRight()) && snDx != -1) { snNextDx = 1; snNextDy = 0; return true; }
+            int kc = event.keycode();
+            boolean up = event.isUp() || k == 87 || kc == 87 || (mc != null && mc.options.keyUp.matches(event));
+            boolean dn = event.isDown() || k == 83 || kc == 83 || (mc != null && mc.options.keyDown.matches(event));
+            boolean lt = event.isLeft() || k == 65 || kc == 65 || (mc != null && mc.options.keyLeft.matches(event));
+            boolean rt = event.isRight() || k == 68 || kc == 68 || (mc != null && mc.options.keyRight.matches(event));
+            if (up && snDy != 1) { snNextDx = 0; snNextDy = -1; return true; }
+            if (dn && snDy != -1) { snNextDx = 0; snNextDy = 1; return true; }
+            if (lt && snDx != 1) { snNextDx = -1; snNextDy = 0; return true; }
+            if (rt && snDx != -1) { snNextDx = 1; snNextDy = 0; return true; }
         }
         return super.keyPressed(event);
     }

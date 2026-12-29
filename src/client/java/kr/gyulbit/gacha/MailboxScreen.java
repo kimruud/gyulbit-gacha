@@ -101,6 +101,25 @@ public class MailboxScreen extends Screen {
         if (moneyBox != null) { moneyBox.visible = show; moneyBox.active = show; }
     }
 
+    private static String koItemName(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        String t = raw.trim();
+        for (int i = 0; i < t.length(); i++) {
+            char ch = t.charAt(i);
+            if (ch >= 0xAC00 && ch <= 0xD7A3) return t;
+        }
+        String key = t.toLowerCase(java.util.Locale.ROOT).replace(' ', '_');
+        net.minecraft.locale.Language lang = net.minecraft.locale.Language.getInstance();
+        if (lang.has("item.minecraft." + key)) return lang.getOrDefault("item.minecraft." + key);
+        if (lang.has("block.minecraft." + key)) return lang.getOrDefault("block.minecraft." + key);
+        if (key.endsWith("s")) {
+            String sing = key.substring(0, key.length() - 1);
+            if (lang.has("item.minecraft." + sing)) return lang.getOrDefault("item.minecraft." + sing);
+            if (lang.has("block.minecraft." + sing)) return lang.getOrDefault("block.minecraft." + sing);
+        }
+        return t;
+    }
+
     private void drawPlayerAvatar(GuiGraphicsExtractor g, String name, int x, int y, int sz) {
         Minecraft mc = Minecraft.getInstance();
         PlayerInfo matched = null;
@@ -233,7 +252,7 @@ public class MailboxScreen extends Screen {
 
             StringBuilder content = new StringBuilder();
             if (!m.itemName().isEmpty()) {
-                content.append("🎁 ").append(m.itemName());
+                content.append("🎁 ").append(koItemName(m.itemName()));
                 if (m.itemAmt() > 1) content.append(" x").append(m.itemAmt());
             }
             if (m.money() > 0) {
