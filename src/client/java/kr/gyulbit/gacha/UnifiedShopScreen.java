@@ -10,14 +10,17 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Util;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * 귤빛마을 통합 상점 (힐링 마인팜 마켓 테마 · 2단 카테고리 · 실시간 검색 · 수량 입력 · 60fps 애니메이션)
- * - 치장품을 제외한 모든 서버 상점을 NPC 1명 + 하나의 깔끔한 화면으로 통합
+ * 귤빛마을 통합 상점 (힐링 마인팜 마켓 테마 · 100% 한글화 · 페인팅 일러스트 · 60fps 애니메이션)
+ * - 치장품·무기장비 제외, 서버 내 모든 상점 + 커스텀 작물·화분·스프링클러·농기계 완전 통합
+ * - 판매 불가 품목은 카드/상세/버튼 전체에 '판매금지' 명확 표시
  */
 public class UnifiedShopScreen extends Screen {
     public record ShopItemEntry(
@@ -34,16 +37,417 @@ public class UnifiedShopScreen extends Screen {
 
     private record MainCat(String id, String label, int accentRgb) {}
 
+    // 무기·장비 제외 5대 카테고리
     private static final List<MainCat> MAIN_CATS = List.of(
             new MainCat("farm", "🌾 농사", 0xFF22C55E),
             new MainCat("mine", "⛏ 광물·채굴", 0xFF38BDF8),
-            new MainCat("weapon", "⚔ 무기·장비", 0xFFF43F5E),
             new MainCat("build", "🧱 건축·블록", 0xFFF59E0B),
             new MainCat("cook", "🍳 요리·재료", 0xFFFB923C),
             new MainCat("util", "✨ 편의·기타", 0xFFA855F7)
     );
 
     private static final Identifier TEX_BG = GyulUiKit.tex("bg_unified_shop.png");
+    private static final Identifier ICON_CROP = GyulUiKit.tex("shop_icon_crop.png");
+    private static final Identifier ICON_CUSTOM = GyulUiKit.tex("shop_icon_custom.png");
+    private static final Identifier ICON_POT = GyulUiKit.tex("shop_icon_pot.png");
+    private static final Identifier ICON_MACHINE = GyulUiKit.tex("shop_icon_machine.png");
+    private static final Identifier ICON_ORE = GyulUiKit.tex("shop_icon_ore.png");
+    private static final Identifier ICON_BLOCK = GyulUiKit.tex("shop_icon_block.png");
+    private static final Identifier ICON_FOOD = GyulUiKit.tex("shop_icon_food.png");
+    private static final Identifier ICON_UTIL = GyulUiKit.tex("shop_icon_util.png");
+
+    // 바닐라 마인크래프트 영문 아이템명 -> 한글 완전 번역 사전
+    private static final Map<String, String> KO_MAP = new HashMap<>();
+    static {
+        // 농작물 & 씨앗 & 식물
+        KO_MAP.put("wheat seeds", "밀 씨앗");
+        KO_MAP.put("wheat", "밀");
+        KO_MAP.put("pumpkin seeds", "호박 씨앗");
+        KO_MAP.put("pumpkin", "호박");
+        KO_MAP.put("carved pumpkin", "조각된 호박");
+        KO_MAP.put("jack o lantern", "잭오랜턴");
+        KO_MAP.put("melon seeds", "수박 씨앗");
+        KO_MAP.put("melon slice", "수박 조각");
+        KO_MAP.put("melon", "수박 블록");
+        KO_MAP.put("beetroot seeds", "비트 씨앗");
+        KO_MAP.put("beetroot", "비트");
+        KO_MAP.put("carrot", "당근");
+        KO_MAP.put("golden carrot", "황금 당근");
+        KO_MAP.put("potato", "감자");
+        KO_MAP.put("baked potato", "구운 감자");
+        KO_MAP.put("poisonous potato", "독이 있는 감자");
+        KO_MAP.put("sugar cane", "사탕수수");
+        KO_MAP.put("sugar", "설탕");
+        KO_MAP.put("cocoa beans", "코코아 콩");
+        KO_MAP.put("nether wart", "네더 사마귀");
+        KO_MAP.put("sweet berries", "달콤한 열매");
+        KO_MAP.put("glow berries", "발광 열매");
+        KO_MAP.put("bamboo", "대나무");
+        KO_MAP.put("cactus", "선인장");
+        KO_MAP.put("kelp", "켈프");
+        KO_MAP.put("dried kelp", "말린 켈프");
+        KO_MAP.put("apple", "사과");
+        KO_MAP.put("golden apple", "황금 사과");
+        KO_MAP.put("enchanted golden apple", "마법이 부여된 황금 사과");
+        KO_MAP.put("chorus fruit", "후렴과");
+        KO_MAP.put("red mushroom", "빨간 버섯");
+        KO_MAP.put("brown mushroom", "갈색 버섯");
+        KO_MAP.put("crimson fungus", "진홍빛 균");
+        KO_MAP.put("warped fungus", "뒤틀린 균");
+        KO_MAP.put("bone meal", "뼛가루");
+        KO_MAP.put("bone", "뼈");
+        KO_MAP.put("hay block", "건초 더미");
+        KO_MAP.put("hay bale", "건초 더미");
+        KO_MAP.put("torchflower seeds", "횃불꽃 씨앗");
+        KO_MAP.put("pitcher pod", "벌레잡이풀 꼬투리");
+        KO_MAP.put("honeycomb", "벌집 조각");
+        KO_MAP.put("honey bottle", "꿀이 든 병");
+        KO_MAP.put("honey block", "꿀 블록");
+        KO_MAP.put("egg", "달걀");
+        KO_MAP.put("milk bucket", "우유 양동이");
+        KO_MAP.put("water bucket", "물 양동이");
+        KO_MAP.put("lava bucket", "용암 양동이");
+        KO_MAP.put("bucket", "양동이");
+        KO_MAP.put("composter", "퇴비통");
+        KO_MAP.put("farmland", "경작지");
+
+        // 묘목 & 원목 & 목재
+        KO_MAP.put("oak sapling", "참나무 묘목");
+        KO_MAP.put("spruce sapling", "가문비나무 묘목");
+        KO_MAP.put("birch sapling", "자작나무 묘목");
+        KO_MAP.put("jungle sapling", "정글나무 묘목");
+        KO_MAP.put("acacia sapling", "아카시아나무 묘목");
+        KO_MAP.put("dark oak sapling", "짙은 참나무 묘목");
+        KO_MAP.put("cherry sapling", "벚나무 묘목");
+        KO_MAP.put("mangrove propagule", "맹그로브 주아");
+        KO_MAP.put("oak log", "참나무 원목");
+        KO_MAP.put("spruce log", "가문비나무 원목");
+        KO_MAP.put("birch log", "자작나무 원목");
+        KO_MAP.put("jungle log", "정글나무 원목");
+        KO_MAP.put("acacia log", "아카시아나무 원목");
+        KO_MAP.put("dark oak log", "짙은 참나무 원목");
+        KO_MAP.put("cherry log", "벚나무 원목");
+        KO_MAP.put("mangrove log", "맹그로브 원목");
+        KO_MAP.put("oak planks", "참나무 판자");
+        KO_MAP.put("spruce planks", "가문비나무 판자");
+        KO_MAP.put("birch planks", "자작나무 판자");
+        KO_MAP.put("jungle planks", "정글나무 판자");
+        KO_MAP.put("acacia planks", "아카시아나무 판자");
+        KO_MAP.put("dark oak planks", "짙은 참나무 판자");
+        KO_MAP.put("cherry planks", "벚나무 판자");
+        KO_MAP.put("stick", "막대기");
+
+        // 광물 & 보석 & 채굴
+        KO_MAP.put("coal", "석탄");
+        KO_MAP.put("charcoal", "숯");
+        KO_MAP.put("coal block", "석탄 블록");
+        KO_MAP.put("raw copper", "구리 원석");
+        KO_MAP.put("copper ingot", "구리 주괴");
+        KO_MAP.put("copper block", "구리 블록");
+        KO_MAP.put("raw iron", "철 원석");
+        KO_MAP.put("iron ingot", "철 주괴");
+        KO_MAP.put("iron nugget", "철 조각");
+        KO_MAP.put("iron block", "철 블록");
+        KO_MAP.put("raw gold", "금 원석");
+        KO_MAP.put("gold ingot", "금 주괴");
+        KO_MAP.put("gold nugget", "금 조각");
+        KO_MAP.put("gold block", "금 블록");
+        KO_MAP.put("redstone", "레드스톤 가루");
+        KO_MAP.put("redstone dust", "레드스톤 가루");
+        KO_MAP.put("redstone block", "레드스톤 블록");
+        KO_MAP.put("lapis lazuli", "청금석");
+        KO_MAP.put("lapis block", "청금석 블록");
+        KO_MAP.put("diamond", "다이아몬드");
+        KO_MAP.put("diamond block", "다이아몬드 블록");
+        KO_MAP.put("emerald", "에메랄드");
+        KO_MAP.put("emerald block", "에메랄드 블록");
+        KO_MAP.put("quartz", "네더 석영");
+        KO_MAP.put("nether quartz", "네더 석영");
+        KO_MAP.put("quartz block", "석영 블록");
+        KO_MAP.put("amethyst shard", "자수정 조각");
+        KO_MAP.put("amethyst block", "자수정 블록");
+        KO_MAP.put("ancient debris", "고대 잔해");
+        KO_MAP.put("netherite scrap", "네더라이트 파편");
+        KO_MAP.put("netherite ingot", "네더라이트 주괴");
+        KO_MAP.put("netherite block", "네더라이트 블록");
+        KO_MAP.put("flint", "부싯돌");
+        KO_MAP.put("obsidian", "흑요석");
+        KO_MAP.put("crying obsidian", "우는 흑요석");
+        KO_MAP.put("glowstone dust", "발광석 가루");
+        KO_MAP.put("glowstone", "발광석");
+
+        // 건축 & 블록
+        KO_MAP.put("stone", "돌");
+        KO_MAP.put("cobblestone", "조약돌");
+        KO_MAP.put("smooth stone", "매끄러운 돌");
+        KO_MAP.put("stone bricks", "석재 벽돌");
+        KO_MAP.put("mossy cobblestone", "이끼 낀 조약돌");
+        KO_MAP.put("granite", "화강암");
+        KO_MAP.put("diorite", "섬록암");
+        KO_MAP.put("andesite", "안산암");
+        KO_MAP.put("deepslate", "심층암");
+        KO_MAP.put("cobbled deepslate", "심층암 조약돌");
+        KO_MAP.put("calcite", "방해석");
+        KO_MAP.put("tuff", "응회암");
+        KO_MAP.put("dirt", "흙");
+        KO_MAP.put("grass block", "잔디 블록");
+        KO_MAP.put("coarse dirt", "거친 흙");
+        KO_MAP.put("podzol", "회백토");
+        KO_MAP.put("mycelium", "균사체");
+        KO_MAP.put("sand", "모래");
+        KO_MAP.put("red sand", "붉은 모래");
+        KO_MAP.put("sandstone", "사암");
+        KO_MAP.put("gravel", "자갈");
+        KO_MAP.put("clay", "점토 블록");
+        KO_MAP.put("clay ball", "점토 덩이");
+        KO_MAP.put("brick", "벽돌");
+        KO_MAP.put("bricks", "벽돌 블록");
+        KO_MAP.put("terracotta", "테라코타");
+        KO_MAP.put("glass", "유리");
+        KO_MAP.put("glass pane", "유리판");
+        KO_MAP.put("tinted glass", "차광 유리");
+        KO_MAP.put("white wool", "하얀색 양털");
+        KO_MAP.put("white concrete", "하얀색 콘크리트");
+        KO_MAP.put("sea lantern", "바다 랜턴");
+        KO_MAP.put("lantern", "랜턴");
+        KO_MAP.put("soul lantern", "영혼 랜턴");
+        KO_MAP.put("torch", "횃불");
+        KO_MAP.put("shroomlight", "버섯불");
+        KO_MAP.put("end rod", "엔드 막대기");
+        KO_MAP.put("ice", "얼음");
+        KO_MAP.put("packed ice", "꽁꽁 언 얼음");
+        KO_MAP.put("blue ice", "푸른 얼음");
+        KO_MAP.put("snow block", "눈 블록");
+        KO_MAP.put("moss block", "이끼 블록");
+        KO_MAP.put("netherrack", "네더랙");
+        KO_MAP.put("soul sand", "영혼 모래");
+        KO_MAP.put("soul soil", "영혼 흙");
+        KO_MAP.put("blackstone", "흑암");
+        KO_MAP.put("basalt", "현무암");
+        KO_MAP.put("end stone", "엔드 돌");
+        KO_MAP.put("purpur block", "퍼퍼 블록");
+        KO_MAP.put("prismarine", "프리즈머린");
+        KO_MAP.put("bookshelf", "책장");
+        KO_MAP.put("chest", "상자");
+        KO_MAP.put("barrel", "통");
+        KO_MAP.put("crafting table", "제작대");
+        KO_MAP.put("furnace", "화로");
+        KO_MAP.put("blast furnace", "용광로");
+        KO_MAP.put("smoker", "훈연기");
+        KO_MAP.put("anvil", "모루");
+        KO_MAP.put("enchanting table", "마법 부여대");
+        KO_MAP.put("beacon", "신호기");
+        KO_MAP.put("hopper", "호퍼");
+        KO_MAP.put("piston", "피스톤");
+        KO_MAP.put("sticky piston", "끈끈이 피스톤");
+        KO_MAP.put("observer", "관측기");
+        KO_MAP.put("dispenser", "발사기");
+        KO_MAP.put("dropper", "공급기");
+        KO_MAP.put("redstone lamp", "레드스톤 조명");
+        KO_MAP.put("repeater", "레드스톤 중계기");
+        KO_MAP.put("comparator", "레드스톤 비교기");
+
+        // 음식 & 요리 & 낚시
+        KO_MAP.put("bread", "빵");
+        KO_MAP.put("cookie", "쿠키");
+        KO_MAP.put("cake", "케이크");
+        KO_MAP.put("pumpkin pie", "호박 파이");
+        KO_MAP.put("mushroom stew", "버섯 스튜");
+        KO_MAP.put("beetroot soup", "비트 수프");
+        KO_MAP.put("rabbit stew", "토끼 스튜");
+        KO_MAP.put("beef", "익히지 않은 소고기");
+        KO_MAP.put("raw beef", "익히지 않은 소고기");
+        KO_MAP.put("cooked beef", "스테이크");
+        KO_MAP.put("steak", "스테이크");
+        KO_MAP.put("porkchop", "익히지 않은 돼지고기");
+        KO_MAP.put("raw porkchop", "익히지 않은 돼지고기");
+        KO_MAP.put("cooked porkchop", "구운 돼지고기");
+        KO_MAP.put("chicken", "익히지 않은 닭고기");
+        KO_MAP.put("raw chicken", "익히지 않은 닭고기");
+        KO_MAP.put("cooked chicken", "구운 닭고기");
+        KO_MAP.put("mutton", "익히지 않은 양고기");
+        KO_MAP.put("cooked mutton", "구운 양고기");
+        KO_MAP.put("rabbit", "익히지 않은 토끼고기");
+        KO_MAP.put("cooked rabbit", "구운 토끼고기");
+        KO_MAP.put("cod", "생 대구");
+        KO_MAP.put("raw cod", "생 대구");
+        KO_MAP.put("cooked cod", "구운 대구");
+        KO_MAP.put("salmon", "생 연어");
+        KO_MAP.put("raw salmon", "생 연어");
+        KO_MAP.put("cooked salmon", "구운 연어");
+        KO_MAP.put("tropical fish", "열대어");
+        KO_MAP.put("pufferfish", "복어");
+
+        // 편의 & 기타 & 전리품
+        KO_MAP.put("ender pearl", "엔더 진주");
+        KO_MAP.put("ender eye", "엔더의 눈");
+        KO_MAP.put("blaze rod", "블레이즈 막대");
+        KO_MAP.put("blaze powder", "블레이즈 가루");
+        KO_MAP.put("ghast tear", "가스트의 눈물");
+        KO_MAP.put("magma cream", "마그마 크림");
+        KO_MAP.put("slime ball", "슬라임볼");
+        KO_MAP.put("slimeball", "슬라임볼");
+        KO_MAP.put("slime block", "슬라임 블록");
+        KO_MAP.put("string", "실");
+        KO_MAP.put("leather", "가죽");
+        KO_MAP.put("feather", "깃털");
+        KO_MAP.put("gunpowder", "화약");
+        KO_MAP.put("spider eye", "거미 눈");
+        KO_MAP.put("rotten flesh", "썩은 살점");
+        KO_MAP.put("ink sac", "먹물 주머니");
+        KO_MAP.put("glow ink sac", "발광 먹물 주머니");
+        KO_MAP.put("paper", "종이");
+        KO_MAP.put("book", "책");
+        KO_MAP.put("experience bottle", "경험치 병");
+        KO_MAP.put("name tag", "이름표");
+        KO_MAP.put("saddle", "안장");
+        KO_MAP.put("lead", "끈");
+        KO_MAP.put("sponge", "스펀지");
+        KO_MAP.put("shulker box", "셜커 상자");
+        KO_MAP.put("shulker shell", "셜커 껍데기");
+        KO_MAP.put("elytra", "겉날개");
+        KO_MAP.put("firework rocket", "폭죽 로켓");
+        KO_MAP.put("totem of undying", "불사의 토템");
+        KO_MAP.put("nether star", "네더의 별");
+        KO_MAP.put("heart of the sea", "바다의 심장");
+        KO_MAP.put("nautilus shell", "앵무조개 껍데기");
+        KO_MAP.put("phantom membrane", "팬텀 막");
+        KO_MAP.put("scaffolding", "비계");
+        KO_MAP.put("ladder", "사다리");
+        KO_MAP.put("rail", "레일");
+        KO_MAP.put("powered rail", "파워 레일");
+        KO_MAP.put("minecart", "광산 수레");
+        KO_MAP.put("boat", "보트");
+        KO_MAP.put("oak boat", "참나무 보트");
+        KO_MAP.put("fishing rod", "낚싯대");
+        KO_MAP.put("shears", "가위");
+        KO_MAP.put("flint and steel", "부싯돌과 부시");
+        KO_MAP.put("compass", "나침반");
+        KO_MAP.put("clock", "시계");
+        KO_MAP.put("spyglass", "망원경");
+        KO_MAP.put("map", "지도");
+        KO_MAP.put("filled map", "지도");
+        KO_MAP.put("empty map", "빈 지도");
+        KO_MAP.put("glass bottle", "유리병");
+        KO_MAP.put("bowl", "그릇");
+        KO_MAP.put("flower pot", "화분");
+        KO_MAP.put("item frame", "아이템 액자");
+        KO_MAP.put("glow item frame", "발광 아이템 액자");
+        KO_MAP.put("armor stand", "갑옷 거치대");
+        KO_MAP.put("painting", "그림");
+        KO_MAP.put("oak sign", "참나무 표지판");
+        KO_MAP.put("bed", "침대");
+        KO_MAP.put("white bed", "하얀색 침대");
+    }
+
+    private static boolean hasHangul(String s) {
+        if (s == null) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 0xAC00 && c <= 0xD7A3) return true;
+        }
+        return false;
+    }
+
+    public static String translateKo(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        if (hasHangul(raw)) return raw;
+        String key = raw.trim().toLowerCase(Locale.ROOT).replace('_', ' ').replaceAll("\\s+", " ");
+        if (key.startsWith("minecraft:")) key = key.substring(10);
+        if (key.startsWith("a ")) key = key.substring(2);
+        else if (key.startsWith("an ")) key = key.substring(3);
+        String direct = KO_MAP.get(key);
+        if (direct != null) return direct;
+
+        // 접두/접미 조합 자동 한글화 (색상·나무·석재 변형 대응)
+        String[][] colors = {
+                {"white ", "하얀색 "}, {"orange ", "주황색 "}, {"magenta ", "자홍색 "}, {"light blue ", "하늘색 "},
+                {"yellow ", "노란색 "}, {"lime ", "연두색 "}, {"pink ", "분홍색 "}, {"gray ", "회색 "},
+                {"light gray ", "회백색 "}, {"cyan ", "청록색 "}, {"purple ", "보라색 "}, {"blue ", "파란색 "},
+                {"brown ", "갈색 "}, {"green ", "초록색 "}, {"red ", "빨간색 "}, {"black ", "검은색 "}
+        };
+        String prefixKo = "";
+        String rest = key;
+        for (String[] c : colors) {
+            if (rest.startsWith(c[0])) {
+                prefixKo += c[1];
+                rest = rest.substring(c[0].length());
+                break;
+            }
+        }
+        String[][] woods = {
+                {"stripped ", "껍질 벗긴 "}, {"polished ", "윤나는 "}, {"deepslate ", "심층암 "},
+                {"smooth ", "매끄러운 "}, {"chiseled ", "조각된 "}, {"cracked ", "금 간 "},
+                {"mossy ", "이끼 낀 "}, {"cut ", "깎인 "}, {"waxed ", "밀랍 칠한 "},
+                {"oak ", "참나무 "}, {"spruce ", "가문비나무 "}, {"birch ", "자작나무 "},
+                {"jungle ", "정글나무 "}, {"acacia ", "아카시아나무 "}, {"dark oak ", "짙은 참나무 "},
+                {"cherry ", "벚나무 "}, {"mangrove ", "맹그로브 "}, {"bamboo ", "대나무 "},
+                {"crimson ", "진홍빛 "}, {"warped ", "뒤틀린 "}
+        };
+        for (int pass = 0; pass < 2; pass++) {
+            for (String[] w : woods) {
+                if (rest.startsWith(w[0])) {
+                    prefixKo += w[1];
+                    rest = rest.substring(w[0].length());
+                    break;
+                }
+            }
+        }
+        String mappedRest = KO_MAP.get(rest);
+        if (mappedRest != null) return prefixKo + mappedRest;
+
+        String[][] suffixes = {
+                {" stained glass pane", " 색유리판"}, {" stained glass", " 색유리"},
+                {" concrete powder", " 콘크리트 가루"}, {" glazed terracotta", " 유광 테라코타"},
+                {" concrete", " 콘크리트"}, {" terracotta", " 테라코타"},
+                {" shulker box", " 셜커 상자"}, {" wool", " 양털"}, {" carpet", " 양탄자"},
+                {" banner", " 현수막"}, {" dye", " 염료"}, {" candle", " 초"}, {" bed", " 침대"},
+                {" planks", " 판자"}, {" log", " 원목"}, {" wood", " 나무"}, {" leaves", " 잎"},
+                {" sapling", " 묘목"}, {" stairs", " 계단"}, {" slab", " 반 블록"},
+                {" fence gate", " 울타리 문"}, {" fence", " 울타리"}, {" door", " 문"},
+                {" trapdoor", " 다락문"}, {" button", " 버튼"}, {" pressure plate", " 압력판"},
+                {" sign", " 표지판"}, {" wall", " 담장"}, {" ore", " 광석"},
+                {" block", " 블록"}, {" ingot", " 주괴"}, {" seeds", " 씨앗"}, {" glass", " 유리"}
+        };
+        for (String[] sf : suffixes) {
+            if (rest.endsWith(sf[0])) {
+                String stem = rest.substring(0, rest.length() - sf[0].length()).trim();
+                String stemKo = stem.isEmpty() ? "" : KO_MAP.getOrDefault(stem, stem);
+                String combined = (prefixKo + stemKo + sf[1]).trim();
+                if (hasHangul(combined)) return combined;
+            }
+        }
+        return raw;
+    }
+
+    private static Identifier resolveIcon(ShopItemEntry it) {
+        if (it == null) return ICON_UTIL;
+        String sub = it.subCat() == null ? "" : it.subCat();
+        String nm = it.name() == null ? "" : it.name();
+        if (sub.contains("농기계") || nm.contains("콤바인") || nm.contains("파종기") || nm.contains("기름통") || nm.contains("수리")) {
+            return ICON_MACHINE;
+        }
+        if (sub.contains("화분") || sub.contains("스프링클러") || nm.contains("화분") || nm.contains("스프링클러") || nm.contains("물뿌리개")) {
+            return ICON_POT;
+        }
+        if (sub.contains("커스텀")) {
+            return ICON_CUSTOM;
+        }
+        return switch (it.cat()) {
+            case "farm" -> ICON_CROP;
+            case "mine" -> ICON_ORE;
+            case "build" -> ICON_BLOCK;
+            case "cook" -> ICON_FOOD;
+            default -> ICON_UTIL;
+        };
+    }
+
+    private static int resolveAccent(String cat) {
+        for (MainCat mc : MAIN_CATS) {
+            if (mc.id().equals(cat)) return mc.accentRgb();
+        }
+        return 0xFFF59E0B;
+    }
 
     private final List<ShopItemEntry> allItems = new ArrayList<>();
     private final List<GyulUiKit.HitRect> hits = new ArrayList<>();
@@ -68,14 +472,24 @@ public class UnifiedShopScreen extends Screen {
 
     public UnifiedShopScreen(List<ShopItemEntry> items, String initCat) {
         super(Component.literal("귤빛마을 통합 상점"));
-        if (items != null) this.allItems.addAll(items);
-        if (initCat != null && !initCat.isEmpty()) this.activeMainCat = initCat;
+        if (items != null) {
+            for (ShopItemEntry it : items) {
+                if (!"weapon".equals(it.cat())) this.allItems.add(it);
+            }
+        }
+        if (initCat != null && !initCat.isEmpty() && !"weapon".equals(initCat)) {
+            this.activeMainCat = initCat;
+        }
         ensureSelection();
     }
 
     public void updateItems(List<ShopItemEntry> items) {
         this.allItems.clear();
-        if (items != null) this.allItems.addAll(items);
+        if (items != null) {
+            for (ShopItemEntry it : items) {
+                if (!"weapon".equals(it.cat())) this.allItems.add(it);
+            }
+        }
         ensureSelection();
     }
 
@@ -87,7 +501,7 @@ public class UnifiedShopScreen extends Screen {
 
     public void triggerTradeBurst() {
         int[] pal = {0xFDE047, 0x34D399, 0xFBBF24, 0xFFFFFF};
-        GyulUiKit.spawnBurst(burstParticles, this.width * 0.68f, this.height * 0.56f, 44, pal);
+        GyulUiKit.spawnBurst(burstParticles, this.width * 0.68f, this.height * 0.56f, 46, pal);
     }
 
     @Override
@@ -99,7 +513,7 @@ public class UnifiedShopScreen extends Screen {
     protected void init() {
         super.init();
         int frameW = Math.min(this.width - 24, 520);
-        int frameH = Math.min(this.height - 20, 310);
+        int frameH = Math.min(this.height - 20, 314);
         int fx = (this.width - frameW) / 2;
         int fy = (this.height - frameH) / 2;
 
@@ -110,12 +524,12 @@ public class UnifiedShopScreen extends Screen {
         this.searchBox.setValue(lastSearch);
         this.addRenderableWidget(this.searchBox);
 
-        // 우측 수량 입력칸
+        // 우측 수량 입력칸 (레이아웃 정렬)
         int leftW = (int) (frameW * 0.56);
         int rightX = fx + 12 + leftW + 8;
         int rightW = frameW - 24 - leftW - 8;
-        int qtyY = fy + frameH - 84;
-        this.qtyBox = new EditBox(this.font, rightX + 12, qtyY, Math.max(54, rightW - 24), 18, Component.literal("수량"));
+        int qtyY = fy + frameH - 76;
+        this.qtyBox = new EditBox(this.font, rightX + 12, qtyY, Math.max(54, rightW - 24), 16, Component.literal("수량"));
         this.qtyBox.setMaxLength(5);
         this.qtyBox.setValue("1");
         this.addRenderableWidget(this.qtyBox);
@@ -151,7 +565,9 @@ public class UnifiedShopScreen extends Screen {
         List<ShopItemEntry> out = new ArrayList<>();
         for (ShopItemEntry it : allItems) {
             if (!q.isEmpty()) {
-                if (it.name().toLowerCase(Locale.ROOT).contains(q)
+                String ko = translateKo(it.name()).toLowerCase(Locale.ROOT);
+                if (ko.contains(q)
+                        || it.name().toLowerCase(Locale.ROOT).contains(q)
                         || it.subCat().toLowerCase(Locale.ROOT).contains(q)
                         || it.desc().toLowerCase(Locale.ROOT).contains(q)) {
                     out.add(it);
@@ -226,7 +642,7 @@ public class UnifiedShopScreen extends Screen {
         }
 
         int frameW = Math.min(this.width - 24, 520);
-        int frameH = Math.min(this.height - 20, 310);
+        int frameH = Math.min(this.height - 20, 314);
         int fx = (this.width - frameW) / 2;
         int fy = (this.height - frameH) / 2 + yOff;
 
@@ -237,7 +653,7 @@ public class UnifiedShopScreen extends Screen {
         g.text(this.font, "§6§l🍊 §f§l귤빛마을 통합 상점", fx + 14, fy + 10, 0xFFFFFFFF, true);
         g.text(this.font, "§e보유 소지금: §f§l" + GyulUiKit.fmt((long) displayedMoney) + "원", fx + 14, fy + 22, 0xFFFDE68A, false);
 
-        // 검색 아이콘 라벨 & 닫기 버튼
+        // 검색 아이콘 & 닫기 버튼
         int searchW = Math.min(138, Math.max(90, frameW / 4));
         int sx = fx + frameW - searchW - 34;
         g.text(this.font, "§7🔍", sx - 13, fy + 15, 0xFFCBD5E1, false);
@@ -247,9 +663,9 @@ public class UnifiedShopScreen extends Screen {
         GyulUiKit.drawPillButton(g, this.font, closeX, closeY, 18, 18, "✕", 0xDD991B1B, 0xDD5B1010, 0xFFFCA5A5, closeHov, true);
         hits.add(new GyulUiKit.HitRect(closeX, closeY, 18, 18, this::onClose));
 
-        // 1단 대분류 탭 (6개)
+        // 1단 대분류 탭 (5개 - 무기·장비 제외)
         int tabY = fy + 36;
-        int tabGap = 4;
+        int tabGap = 5;
         int tabW = (frameW - 24 - tabGap * (MAIN_CATS.size() - 1)) / MAIN_CATS.size();
         for (int i = 0; i < MAIN_CATS.size(); i++) {
             MainCat mc = MAIN_CATS.get(i);
@@ -274,7 +690,7 @@ public class UnifiedShopScreen extends Screen {
         int subX = fx + 12;
         int maxSubRight = fx + frameW - 12;
         for (String sc : subs) {
-            int sw = Math.min(92, Math.max(46, this.font.width(sc) + 16));
+            int sw = Math.min(96, Math.max(46, this.font.width(sc) + 16));
             if (subX + sw > maxSubRight) break;
             boolean sel = sc.equals(activeSubCat);
             boolean hov = mouseX >= subX && mouseX <= subX + sw && mouseY >= subY && mouseY <= subY + 17;
@@ -289,7 +705,7 @@ public class UnifiedShopScreen extends Screen {
             subX += sw + 4;
         }
 
-        // 좌측 아이템 목록 + 우측 상세 패널 영역
+        // 좌측 아이템 목록 + 우측 쇼케이스 상세 패널
         int bodyY = subY + 22;
         int bodyH = frameH - (bodyY - fy) - 10;
         int leftW = (int) (frameW * 0.56);
@@ -301,7 +717,7 @@ public class UnifiedShopScreen extends Screen {
         GyulUiKit.drawGlassPanel(g, rightX, bodyY, rightW, bodyH, 0xBB1C1510, 0xDD120E0A, 0x99F59E0B, 0xFFFBBF24);
 
         List<ShopItemEntry> filtered = getFilteredItems();
-        int cardH = 32;
+        int cardH = 34;
         int cardGap = 4;
         int perPage = Math.max(1, (bodyH - 30) / (cardH + cardGap));
         int maxPage = Math.max(0, (filtered.size() - 1) / perPage);
@@ -329,17 +745,34 @@ public class UnifiedShopScreen extends Screen {
                 GyulUiKit.fillRounded(g, cx, cy + lift, cw, cardH, cTop, cBot);
                 GyulUiKit.drawRoundedBorder(g, cx, cy + lift, cw, cardH, cBdr);
 
-                g.text(this.font, GyulUiKit.trimFit(this.font, "§f§l" + it.name(), cw - 86), cx + 8, cy + lift + 6, 0xFFFFFFFF, true);
-                String badge = "§7[" + it.subCat() + "]";
-                g.text(this.font, badge, cx + cw - this.font.width(badge) - 8, cy + lift + 6, 0xFFCBD5E1, false);
+                // 좌측 일러스트 썸네일 프레임 (26x26)
+                int ix = cx + 5;
+                int iy = cy + lift + 4;
+                GyulUiKit.fillRounded(g, ix, iy, 26, 26, 0xCC2C2014, 0xDD1A130C);
+                GyulUiKit.drawRoundedBorder(g, ix, iy, 26, 26, sel ? 0xFFFDE047 : 0x77D97706);
+                GyulUiKit.drawFullTex(g, resolveIcon(it), ix + 1, iy + 1, 24, 24);
 
+                // 한글 상품명 + 카테고리 배지
+                String koName = translateKo(it.name());
+                int textX = cx + 36;
+                String badge = "§7[" + it.subCat() + "]";
+                int badgeW = this.font.width(badge);
+                g.text(this.font, GyulUiKit.trimFit(this.font, "§f§l" + koName, cw - 44 - badgeW), textX, cy + lift + 6, 0xFFFFFFFF, true);
+                g.text(this.font, badge, cx + cw - badgeW - 7, cy + lift + 6, 0xFFCBD5E1, false);
+
+                // 가격줄 (판매 불가 시 '판매금지' 빨간 강조)
                 String priceLine = "";
-                if (it.buyPrice() > 0) priceLine += "§a구매 " + GyulUiKit.fmt(it.buyPrice()) + "원";
+                if (it.buyPrice() > 0) {
+                    priceLine += "§a구매 " + GyulUiKit.fmt(it.buyPrice()) + "원";
+                }
                 if (it.sellPrice() > 0) {
                     if (!priceLine.isEmpty()) priceLine += " §8| ";
                     priceLine += "§e판매 " + GyulUiKit.fmt(it.sellPrice()) + "원";
+                } else {
+                    if (!priceLine.isEmpty()) priceLine += " §8| ";
+                    priceLine += "§c§l판매금지";
                 }
-                g.text(this.font, GyulUiKit.trimFit(this.font, priceLine, cw - 16), cx + 8, cy + lift + 19, 0xFFFFFFFF, false);
+                g.text(this.font, GyulUiKit.trimFit(this.font, priceLine, cw - 44), textX, cy + lift + 19, 0xFFFFFFFF, false);
 
                 hits.add(new GyulUiKit.HitRect(cx, cy, cw, cardH, () -> {
                     selectedId = it.id();
@@ -360,68 +793,93 @@ public class UnifiedShopScreen extends Screen {
         if (prevEn) hits.add(new GyulUiKit.HitRect(leftX + 8, pgY, 50, 16, () -> { page--; GyulbitGachaMod.playSound(SoundEvents.BOOK_PAGE_TURN, 0.5f, 1.2f); }));
         if (nextEn) hits.add(new GyulUiKit.HitRect(leftX + leftW - 58, pgY, 50, 16, () -> { page++; GyulbitGachaMod.playSound(SoundEvents.BOOK_PAGE_TURN, 0.5f, 1.2f); }));
 
-        // 우측 상세 & 거래 패널
+        // 우측 쇼케이스 & 거래 패널
         ShopItemEntry selItem = getSelectedItem(filtered);
+        if (qtyBox != null) qtyBox.setVisible(selItem != null);
+
         if (selItem != null) {
             int qty = getQty();
-            g.centeredText(this.font, GyulUiKit.trimFit(this.font, "§6§l✦ " + selItem.name(), rightW - 14), rightX + rightW / 2, bodyY + 10, 0xFFFFFFFF);
-            g.centeredText(this.font, "§7카테고리: §f" + selItem.subCat(), rightX + rightW / 2, bodyY + 23, 0xFFCBD5E1);
+            String koName = translateKo(selItem.name());
+            int accent = resolveAccent(selItem.cat());
+            int accentSoft = (accent & 0x00FFFFFF) | 0x44000000;
 
-            if (selItem.desc() != null && !selItem.desc().isEmpty()) {
-                g.centeredText(this.font, GyulUiKit.trimFit(this.font, "§e" + selItem.desc(), rightW - 16), rightX + rightW / 2, bodyY + 37, 0xFFFDE68A);
-            }
+            // 일러스트 쇼케이스 페데스탈 (60fps 부유 애니메이션)
+            int showW = rightW - 24;
+            int showH = 54;
+            int showX = rightX + 12;
+            int showY = bodyY + 6;
+            GyulUiKit.fillRounded(g, showX, showY, showW, showH, 0xCC2A1E13, 0xDD150F0A);
+            GyulUiKit.drawRoundedBorder(g, showX, showY, showW, showH, 0x88F59E0B);
+            // 중앙 은은한 오라 후광
+            int centerX = rightX + rightW / 2;
+            GyulUiKit.fillRounded(g, centerX - 28, showY + 4, 56, 46, accentSoft, 0x11000000);
+            int bob = (int) Math.round(Math.sin((now - openMs) / 360.0) * 2.2);
+            GyulUiKit.drawFullTex(g, resolveIcon(selItem), centerX - 22, showY + 5 + bob, 44, 44);
 
-            // 단가/총액 카드
-            int infoY = bodyY + 52;
-            GyulUiKit.fillRounded(g, rightX + 10, infoY, rightW - 20, 42, 0xBB251B12, 0xCC18120C);
-            GyulUiKit.drawRoundedBorder(g, rightX + 10, infoY, rightW - 20, 42, 0x66FBBF24);
+            // 한글 상품명 & 카테고리/설명
+            g.centeredText(this.font, GyulUiKit.trimFit(this.font, "§6§l✦ " + koName, rightW - 14), centerX, showY + showH + 4, 0xFFFFFFFF);
+            String subInfo = selItem.desc() != null && !selItem.desc().isEmpty()
+                    ? "§7" + selItem.subCat() + " §8· §e" + selItem.desc()
+                    : "§7카테고리: §f" + selItem.subCat();
+            g.centeredText(this.font, GyulUiKit.trimFit(this.font, subInfo, rightW - 14), centerX, showY + showH + 15, 0xFFCBD5E1);
+
+            // 단가/총액 카드 (판매금지 뚜렷하게 표시)
+            int infoY = showY + showH + 27;
+            GyulUiKit.fillRounded(g, rightX + 10, infoY, rightW - 20, 32, 0xBB251B12, 0xCC18120C);
+            GyulUiKit.drawRoundedBorder(g, rightX + 10, infoY, rightW - 20, 32, selItem.sellPrice() <= 0 ? 0x88EF4444 : 0x66FBBF24);
             String buyTxt = selItem.buyPrice() > 0 ? "§a구매 총액: §f" + GyulUiKit.fmt(selItem.buyPrice() * qty) + "원" : "§8구매 불가 상품";
-            String sellTxt = selItem.sellPrice() > 0 ? "§e판매 예상: §f" + GyulUiKit.fmt(selItem.sellPrice() * qty) + "원" : "§8판매 불가 상품";
-            g.text(this.font, GyulUiKit.trimFit(this.font, buyTxt, rightW - 32), rightX + 18, infoY + 8, 0xFFFFFFFF, false);
-            g.text(this.font, GyulUiKit.trimFit(this.font, sellTxt, rightW - 32), rightX + 18, infoY + 24, 0xFFFFFFFF, false);
+            String sellTxt = selItem.sellPrice() > 0 ? "§e판매 예상: §f" + GyulUiKit.fmt(selItem.sellPrice() * qty) + "원" : "§c§l🚫 판매금지";
+            g.text(this.font, GyulUiKit.trimFit(this.font, buyTxt, rightW - 30), rightX + 17, infoY + 5, 0xFFFFFFFF, false);
+            g.text(this.font, GyulUiKit.trimFit(this.font, sellTxt, rightW - 30), rightX + 17, infoY + 18, 0xFFFFFFFF, false);
 
             // 수량 빠른 프리셋 버튼 (1 / 16 / 64)
-            int preY = fy + frameH - 106;
+            int preY = fy + frameH - 96;
             int preW = (rightW - 28) / 3;
             int[] presets = {1, 16, 64};
             for (int i = 0; i < 3; i++) {
                 int pv = presets[i];
                 int px = rightX + 10 + i * (preW + 4);
-                boolean ph = mouseX >= px && mouseX <= px + preW && mouseY >= preY && mouseY <= preY + 16;
-                GyulUiKit.drawPillButton(g, this.font, px, preY, preW, 16, pv + "개", 0xCC3A2A1A, 0xCC24190F, 0xAAF59E0B, ph, true);
-                hits.add(new GyulUiKit.HitRect(px, preY, preW, 16, () -> {
+                boolean ph = mouseX >= px && mouseX <= px + preW && mouseY >= preY && mouseY <= preY + 15;
+                GyulUiKit.drawPillButton(g, this.font, px, preY, preW, 15, pv + "개", 0xCC3A2A1A, 0xCC24190F, 0xAAF59E0B, ph, true);
+                hits.add(new GyulUiKit.HitRect(px, preY, preW, 15, () -> {
                     setQty(pv);
                     GyulbitGachaMod.playSound(SoundEvents.UI_BUTTON_CLICK, 0.45f, 1.35f);
                 }));
             }
 
             // 구매 / 판매 버튼
-            int btnY = fy + frameH - 60;
+            int btnY = fy + frameH - 55;
             int halfW = (rightW - 24) / 2;
             boolean canBuy = selItem.buyPrice() > 0;
             boolean canSell = selItem.sellPrice() > 0;
-            boolean buyH = mouseX >= rightX + 10 && mouseX <= rightX + 10 + halfW && mouseY >= btnY && mouseY <= btnY + 22;
-            boolean sellH = mouseX >= rightX + 14 + halfW && mouseX <= rightX + 14 + halfW * 2 && mouseY >= btnY && mouseY <= btnY + 22;
+            boolean buyH = mouseX >= rightX + 10 && mouseX <= rightX + 10 + halfW && mouseY >= btnY && mouseY <= btnY + 21;
+            boolean sellH = mouseX >= rightX + 14 + halfW && mouseX <= rightX + 14 + halfW * 2 && mouseY >= btnY && mouseY <= btnY + 21;
 
-            GyulUiKit.drawPillButton(g, this.font, rightX + 10, btnY, halfW, 22, "🛒 구매하기", 0xEE15803D, 0xEE14532D, 0xFF86EFAC, buyH, canBuy);
-            GyulUiKit.drawPillButton(g, this.font, rightX + 14 + halfW, btnY, halfW, 22, "💰 판매하기", 0xEEB45309, 0xEE78350F, 0xFFFDE047, sellH, canSell);
+            GyulUiKit.drawPillButton(g, this.font, rightX + 10, btnY, halfW, 21, "🛒 구매하기", 0xEE15803D, 0xEE14532D, 0xFF86EFAC, buyH, canBuy);
+            if (canSell) {
+                GyulUiKit.drawPillButton(g, this.font, rightX + 14 + halfW, btnY, halfW, 21, "💰 판매하기", 0xEEB45309, 0xEE78350F, 0xFFFDE047, sellH, true);
+            } else {
+                GyulUiKit.drawPillButton(g, this.font, rightX + 14 + halfW, btnY, halfW, 21, "🚫 판매금지", 0x887F1D1D, 0x88450A0A, 0xAAEF4444, false, false);
+            }
 
             if (canBuy) {
-                hits.add(new GyulUiKit.HitRect(rightX + 10, btnY, halfW, 22, () ->
+                hits.add(new GyulUiKit.HitRect(rightX + 10, btnY, halfW, 21, () ->
                         GyulbitGachaMod.sendServerCommand("gyul_shop_act buy " + selItem.id() + " " + getQty())));
             }
             if (canSell) {
-                hits.add(new GyulUiKit.HitRect(rightX + 14 + halfW, btnY, halfW, 22, () ->
+                hits.add(new GyulUiKit.HitRect(rightX + 14 + halfW, btnY, halfW, 21, () ->
                         GyulbitGachaMod.sendServerCommand("gyul_shop_act sell " + selItem.id() + " " + getQty())));
             }
 
             // 보유분 전체 판매 버튼
-            int allY = fy + frameH - 34;
-            boolean allH = mouseX >= rightX + 10 && mouseX <= rightX + rightW - 10 && mouseY >= allY && mouseY <= allY + 20;
-            GyulUiKit.drawPillButton(g, this.font, rightX + 10, allY, rightW - 20, 20, "⚡ 보유분 전체 판매", 0xEE7C2D12, 0xEE431407, 0xFFFDBA74, allH, canSell);
+            int allY = fy + frameH - 30;
+            boolean allH = mouseX >= rightX + 10 && mouseX <= rightX + rightW - 10 && mouseY >= allY && mouseY <= allY + 19;
             if (canSell) {
-                hits.add(new GyulUiKit.HitRect(rightX + 10, allY, rightW - 20, 20, () ->
+                GyulUiKit.drawPillButton(g, this.font, rightX + 10, allY, rightW - 20, 19, "⚡ 보유분 전체 판매", 0xEE7C2D12, 0xEE431407, 0xFFFDBA74, allH, true);
+                hits.add(new GyulUiKit.HitRect(rightX + 10, allY, rightW - 20, 19, () ->
                         GyulbitGachaMod.sendServerCommand("gyul_shop_act sellall " + selItem.id() + " 1")));
+            } else {
+                GyulUiKit.drawPillButton(g, this.font, rightX + 10, allY, rightW - 20, 19, "🚫 판매금지 상품", 0x775B1515, 0x77360A0A, 0x88EF4444, false, false);
             }
         } else {
             g.centeredText(this.font, "§7왼쪽에서 상품을 선택하세요", rightX + rightW / 2, bodyY + bodyH / 2 - 4, 0xFF94A3B8);
