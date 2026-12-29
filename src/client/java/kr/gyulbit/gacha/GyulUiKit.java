@@ -61,6 +61,48 @@ public final class GyulUiKit {
         return NumberFormat.getNumberInstance(Locale.KOREA).format(v);
     }
 
+    /**
+     * 한글 단위 요약 (예: 15000000 -> "1,500만", 125000000 -> "1억 2,500만")
+     */
+    public static String fmtKoreanUnit(long v) {
+        long abs = Math.abs(v);
+        String sign = v < 0 ? "-" : "";
+        if (abs < 10_000L) return sign + fmt(abs);
+        long eok = abs / 100_000_000L;
+        long man = (abs % 100_000_000L) / 10_000L;
+        long rem = abs % 10_000L;
+        StringBuilder sb = new StringBuilder(sign);
+        if (eok > 0) sb.append(fmt(eok)).append("억");
+        if (man > 0) {
+            if (eok > 0) sb.append(" ");
+            sb.append(fmt(man)).append("만");
+        }
+        if (rem > 0 && eok == 0 && man < 100) {
+            sb.append(" ").append(fmt(rem));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 숫자 + 한글 단위 병기 (예: 15,000,000원 (1,500만))
+     */
+    public static String fmtWon(long v) {
+        if (Math.abs(v) >= 10_000L) {
+            return fmt(v) + "원 (" + fmtKoreanUnit(v) + ")";
+        }
+        return fmt(v) + "원";
+    }
+
+    /**
+     * 카드용 깔끔한 가격 표기 (10만원 이상이면 1,500만원 형태, 미만은 3,000원)
+     */
+    public static String fmtCardWon(long v) {
+        if (Math.abs(v) >= 100_000L) {
+            return fmt(v) + "원(" + fmtKoreanUnit(v) + ")";
+        }
+        return fmt(v) + "원";
+    }
+
     public static String trimFit(Font font, String s, int maxW) {
         if (s == null) return "";
         if (font.width(s) <= maxW) return s;
@@ -80,119 +122,185 @@ public final class GyulUiKit {
         return (a << 24) | (rgb & 0x00FFFFFF);
     }
 
+    private static int blendARGB(int c1, int c2, float t) {
+        float c = Math.max(0f, Math.min(1f, t));
+        int a = (int) (((c1 >>> 24) & 0xFF) * (1f - c) + ((c2 >>> 24) & 0xFF) * c);
+        int r = (int) (((c1 >>> 16) & 0xFF) * (1f - c) + ((c2 >>> 16) & 0xFF) * c);
+        int g = (int) (((c1 >>> 8) & 0xFF) * (1f - c) + ((c2 >>> 8) & 0xFF) * c);
+        int b = (int) ((c1 & 0xFF) * (1f - c) + (c2 & 0xFF) * c);
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
     /**
-     * 부드러운 라운드 코너 직사각형 채우기 (r=2~4px 계단 라운드)
+     * 진짜 원호 기반 부드러운 라운드 사각형 채우기 (캐시 상점 스타일)
      */
-    public static void fillRounded(GuiGraphicsExtractor g, int x, int y, int w, int h, int topCol, int botCol) {
-        if (w <= 4 || h <= 4) {
-            g.fill(x, y, x + w, y + h, topCol);
+    public static void fillRoundedR(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius, int topCol, int botCol) {
+        if (w <= 2 || h <= 2) return;
+        int r = Math.max(0, Math.min(radius, Math.min(w / 2, h / 2)));
+        if (r <= 1) {
+            g.fillGradient(x, y, x + w, y + h, topCol, botCol);
             return;
         }
-        // 상단 2줄 라운드 컷
-        g.fill(x + 2, y, x + w - 2, y + 1, topCol);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, topCol);
-        // 본체 그라데이션
-        g.fillGradient(x, y + 2, x + w, y + h - 2, topCol, botCol);
-        // 하단 2줄 라운드 컷
-        g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, botCol);
-        g.fill(x + 2, y + h - 1, x + w - 2, y + h, botCol);
+        // 상단 라운드 곡선 행별 그라데이션
+        for (int i = 0; i < r; i++) {
+            double dy = r - i - 0.5;
+            int inset = r - (int) Math.round(Math.sqrt(Math.max(0.0, r * r - dy * dy)));
+            int col = blendARGB(topCol, botCol, (float) i / Math.max(1, h - 1));
+            g.fill(x + inset, y + i, x + w - inset, y + i + 1, col);
+        }
+        // 중앙 본체
+        if (h > r * 2) {
+            int midTop = blendARGB(topCol, botCol, (float) r / Math.max(1, h - 1));
+            int midBot = blendARGB(topCol, botCol, (float) (h - r) / Math.max(1, h - 1));
+            g.fillGradient(x, y + r, x + w, y + h - r, midTop, midBot);
+        }
+        // 하단 라운드 곡선 행별 그라데이션
+        for (int i = 0; i < r; i++) {
+            double dy = i + 0.5;
+            int inset = r - (int) Math.round(Math.sqrt(Math.max(0.0, r * r - dy * dy)));
+            int py = y + h - r + i;
+            int col = blendARGB(topCol, botCol, (float) (h - r + i) / Math.max(1, h - 1));
+            g.fill(x + inset, py, x + w - inset, py + 1, col);
+        }
+    }
+
+    public static void fillRounded(GuiGraphicsExtractor g, int x, int y, int w, int h, int topCol, int botCol) {
+        int r = Math.min(6, Math.max(3, Math.min(w, h) / 4));
+        fillRoundedR(g, x, y, w, h, r, topCol, botCol);
     }
 
     /**
-     * 라운드 외곽선 테두리
+     * 진짜 원호 기반 부드러운 라운드 외곽선 테두리
      */
-    public static void drawRoundedBorder(GuiGraphicsExtractor g, int x, int y, int w, int h, int col) {
+    public static void drawRoundedBorderR(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius, int col) {
         if (w <= 4 || h <= 4) return;
-        g.fill(x + 2, y, x + w - 2, y + 1, col);
-        g.fill(x + 2, y + h - 1, x + w - 2, y + h, col);
-        g.fill(x, y + 2, x + 1, y + h - 2, col);
-        g.fill(x + w - 1, y + 2, x + w, y + h - 2, col);
-        // 4모서리 대각 도트
-        g.fill(x + 1, y + 1, x + 2, y + 2, col);
-        g.fill(x + w - 2, y + 1, x + w - 1, y + 2, col);
-        g.fill(x + 1, y + h - 2, x + 2, y + h - 1, col);
-        g.fill(x + w - 2, y + h - 2, x + w - 1, y + h - 1, col);
+        int r = Math.max(0, Math.min(radius, Math.min(w / 2, h / 2)));
+        if (r <= 1) {
+            g.fill(x, y, x + w, y + 1, col);
+            g.fill(x, y + h - 1, x + w, y + h, col);
+            g.fill(x, y, x + 1, y + h, col);
+            g.fill(x + w - 1, y, x + w, y + h, col);
+            return;
+        }
+        // 상·하 직선부
+        g.fill(x + r, y, x + w - r, y + 1, col);
+        g.fill(x + r, y + h - 1, x + w - r, y + h, col);
+        // 좌·우 직선부
+        g.fill(x, y + r, x + 1, y + h - r, col);
+        g.fill(x + w - 1, y + r, x + w, y + h - r, col);
+        // 4모서리 원호
+        int prevInset = r;
+        for (int i = 0; i < r; i++) {
+            double dy = r - i - 0.5;
+            int inset = r - (int) Math.round(Math.sqrt(Math.max(0.0, r * r - dy * dy)));
+            int span = Math.max(1, prevInset - inset);
+            // 좌상 / 우상
+            g.fill(x + inset, y + i, x + inset + span, y + i + 1, col);
+            g.fill(x + w - inset - span, y + i, x + w - inset, y + i + 1, col);
+            // 좌하 / 우하
+            int by = y + h - 1 - i;
+            g.fill(x + inset, by, x + inset + span, by + 1, col);
+            g.fill(x + w - inset - span, by, x + w - inset, by + 1, col);
+            prevInset = inset;
+        }
+    }
+
+    public static void drawRoundedBorder(GuiGraphicsExtractor g, int x, int y, int w, int h, int col) {
+        int r = Math.min(6, Math.max(3, Math.min(w, h) / 4));
+        drawRoundedBorderR(g, x, y, w, h, r, col);
     }
 
     /**
-     * 프리미엄 글래스모피즘 패널 (드롭 섀도우 + 라운드 그라데이션 + 테두리 + 상단 글로우 하이라이트)
+     * 부드러운 원형/타원형 발광 쇼케이스 받침 (캐시 상점 스타일)
+     */
+    public static void fillEllipseHalo(GuiGraphicsExtractor g, int cx, int cy, int rx, int ry, int col) {
+        if (rx <= 0 || ry <= 0) return;
+        for (int dy = -ry; dy <= ry; dy++) {
+            double ratio = (double) dy / ry;
+            int dx = (int) Math.round(rx * Math.sqrt(Math.max(0.0, 1.0 - ratio * ratio)));
+            if (dx > 0) {
+                g.fill(cx - dx, cy + dy, cx + dx, cy + dy + 1, col);
+            }
+        }
+    }
+
+    /**
+     * 프리미엄 글래스모피즘 패널 (부드러운 r=8 라운드 + 그림자 + 광택)
      */
     public static void drawGlassPanel(GuiGraphicsExtractor g, int x, int y, int w, int h,
                                       int bgTop, int bgBot, int borderCol, int accentCol) {
-        // 부드러운 외곽 그림자
-        fillRounded(g, x + 2, y + 3, w, h, 0x55000000, 0x55000000);
-        // 본체
-        fillRounded(g, x, y, w, h, bgTop, bgBot);
-        // 상단 미세 글래스 하이라이트
-        g.fill(x + 4, y + 1, x + w - 4, y + 2, withAlpha(0xFFFFFF, 34));
-        // 테두리
-        drawRoundedBorder(g, x, y, w, h, borderCol);
-        // 상단 중앙 포인트 광선
+        int r = Math.min(8, Math.min(w, h) / 4);
+        fillRoundedR(g, x + 2, y + 3, w, h, r, 0x55000000, 0x55000000);
+        fillRoundedR(g, x, y, w, h, r, bgTop, bgBot);
+        g.fill(x + r + 2, y + 1, x + w - r - 2, y + 2, withAlpha(0xFFFFFF, 38));
+        drawRoundedBorderR(g, x, y, w, h, r, borderCol);
         if (accentCol != 0) {
-            int aw = Math.max(24, w / 3);
+            int aw = Math.max(28, w / 3);
             int ax = x + (w - aw) / 2;
             g.fill(ax, y, ax + aw, y + 2, accentCol);
         }
     }
 
     /**
-     * 로블록스/RPG 스타일 라운드 필 버튼 (호버 시 미세 부양 + 광택)
+     * 캐시 상점급 부드러운 캡슐 필 버튼
      */
     public static void drawPillButton(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h,
                                       String label, int topCol, int botCol, int borderCol,
                                       boolean hovered, boolean enabled) {
         int dy = (hovered && enabled) ? -1 : 0;
+        int r = Math.min(h / 2, 9);
         int cTop = enabled ? topCol : 0xCC2A2E39;
         int cBot = enabled ? botCol : 0xCC1B1E26;
         int cBdr = enabled ? (hovered ? 0xFFFDE68A : borderCol) : 0x66525866;
 
-        // 버튼 그림자
-        fillRounded(g, x + 1, y + 2, w, h, 0x66000000, 0x66000000);
-        // 버튼 본체
-        fillRounded(g, x, y + dy, w, h, cTop, cBot);
-        // 상단 글로시 하이라이트
-        if (enabled) {
-            g.fill(x + 4, y + dy + 1, x + w - 4, y + dy + 2, withAlpha(0xFFFFFF, hovered ? 85 : 45));
+        fillRoundedR(g, x + 1, y + 2, w, h, r, 0x55000000, 0x55000000);
+        fillRoundedR(g, x, y + dy, w, h, r, cTop, cBot);
+        if (enabled && w > r * 2 + 4) {
+            g.fill(x + r, y + dy + 1, x + w - r, y + dy + 2, withAlpha(0xFFFFFF, hovered ? 90 : 48));
         }
-        drawRoundedBorder(g, x, y + dy, w, h, cBdr);
+        drawRoundedBorderR(g, x, y + dy, w, h, r, cBdr);
 
         int textCol = enabled ? 0xFFFFFFFF : 0xFF94A3B8;
         g.centeredText(font, trimFit(font, label, w - 8), x + w / 2, y + dy + (h - 8) / 2, textCol);
     }
 
     /**
-     * 모던 필 탭 버튼 (선택 시 하단 글로우 바 + 강조색)
+     * 캐시 상점급 부드러운 캡슐 탭 버튼
      */
     public static void drawTabPill(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h,
                                    String label, int accentRgb, boolean selected, boolean hovered) {
-        int topCol = selected ? withAlpha(accentRgb, 215) : (hovered ? 0xCC283248 : 0xAA161C2C);
-        int botCol = selected ? withAlpha(darken(accentRgb, 0.55f), 235) : (hovered ? 0xCC1E2638 : 0xAA101522);
-        int bdrCol = selected ? 0xFFFDE68A : (hovered ? withAlpha(accentRgb, 190) : 0x6664748B);
+        int r = Math.min(h / 2, 9);
+        int topCol = selected ? withAlpha(accentRgb, 220) : (hovered ? 0xCC2A334A : 0xAA161D2F);
+        int botCol = selected ? withAlpha(darken(accentRgb, 0.55f), 238) : (hovered ? 0xCC1E263B : 0xAA101524);
+        int bdrCol = selected ? 0xFFFDE68A : (hovered ? withAlpha(accentRgb, 195) : 0x6664748B);
 
-        fillRounded(g, x, y, w, h, topCol, botCol);
-        drawRoundedBorder(g, x, y, w, h, bdrCol);
-        if (selected) {
-            g.fill(x + 5, y + h - 2, x + w - 5, y + h, 0xFFFFE57F);
+        fillRoundedR(g, x, y, w, h, r, topCol, botCol);
+        if (selected && w > r * 2 + 4) {
+            g.fill(x + r, y + 1, x + w - r, y + 2, withAlpha(0xFFFFFF, 70));
+        }
+        drawRoundedBorderR(g, x, y, w, h, r, bdrCol);
+        if (selected && w > r * 2) {
+            g.fill(x + r, y + h - 2, x + w - r, y + h, 0xFFFFE57F);
         }
         String txt = selected ? "§f§l" + label : (hovered ? "§f" + label : "§7" + label);
-        g.centeredText(font, trimFit(font, txt, w - 6), x + w / 2, y + (h - 8) / 2, 0xFFFFFFFF);
+        g.centeredText(font, trimFit(font, txt, w - 8), x + w / 2, y + (h - 8) / 2, 0xFFFFFFFF);
     }
 
     /**
-     * 라운드 진행 게이지 바
+     * 부드러운 라운드 진행 게이지 바
      */
     public static void drawProgressBar(GuiGraphicsExtractor g, int x, int y, int w, int h,
                                        float ratio, int fillLeft, int fillRight, int bgCol) {
-        float r = Math.max(0f, Math.min(1f, ratio));
-        fillRounded(g, x, y, w, h, bgCol, bgCol);
-        int fw = (int) (w * r);
+        int r = Math.max(2, h / 2);
+        float rVal = Math.max(0f, Math.min(1f, ratio));
+        fillRoundedR(g, x, y, w, h, r, bgCol, bgCol);
+        int fw = (int) (w * rVal);
         if (fw >= 4) {
-            fillRounded(g, x, y, fw, h, fillLeft, fillRight);
-            g.fill(x + 2, y + 1, x + fw - 2, y + 2, 0x55FFFFFF);
+            fillRoundedR(g, x, y, fw, h, r, fillLeft, fillRight);
         } else if (fw > 0) {
             g.fill(x + 1, y + 1, x + fw + 1, y + h - 1, fillLeft);
         }
-        drawRoundedBorder(g, x, y, w, h, 0x66FFFFFF);
+        drawRoundedBorderR(g, x, y, w, h, r, 0x66FFFFFF);
     }
 
     /**

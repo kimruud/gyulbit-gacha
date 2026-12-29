@@ -172,10 +172,10 @@ public class BankScreen extends Screen {
         int cardY = fy + 36;
         int gap = 6;
         int cardW = (frameW - 24 - gap * 3) / 4;
-        drawStatCard(g, fx + 12, cardY, cardW, "내 소지금", GyulUiKit.fmt((long) dispMoney) + "원", 0xFFFDE047);
-        drawStatCard(g, fx + 12 + (cardW + gap), cardY, cardW, "은행 잔고", GyulUiKit.fmt((long) dispBank) + "원", 0xFF34D399);
-        drawStatCard(g, fx + 12 + (cardW + gap) * 2, cardY, cardW, "적금 잔액", GyulUiKit.fmt((long) dispSav) + "원", 0xFFFB923C);
-        drawStatCard(g, fx + 12 + (cardW + gap) * 3, cardY, cardW, "대출 잔액", GyulUiKit.fmt((long) dispLoan) + "원",
+        drawStatCard(g, fx + 12, cardY, cardW, "내 소지금", GyulUiKit.fmtCardWon((long) dispMoney), 0xFFFDE047);
+        drawStatCard(g, fx + 12 + (cardW + gap), cardY, cardW, "은행 잔고", GyulUiKit.fmtCardWon((long) dispBank), 0xFF34D399);
+        drawStatCard(g, fx + 12 + (cardW + gap) * 2, cardY, cardW, "적금 잔액", GyulUiKit.fmtCardWon((long) dispSav), 0xFFFB923C);
+        drawStatCard(g, fx + 12 + (cardW + gap) * 3, cardY, cardW, "대출 잔액", GyulUiKit.fmtCardWon((long) dispLoan),
                 GyulbitGachaMod.bankLoanOverdue ? 0xFFF43F5E : 0xFFFCA5A5);
 
         // 4개 탭
@@ -207,16 +207,16 @@ public class BankScreen extends Screen {
             g.text(this.font, "§e금액 (원)", boxX, fy + 157, 0xFFFDE68A, false);
         } else if ("send".equals(activeTab)) {
             g.centeredText(this.font, "§b§l받는 사람 닉네임과 송금 금액을 화면에서 바로 입력하세요", fx + frameW / 2, bodyY + 10, 0xFFFFFFFF);
-            g.text(this.font, "§b받는 사람 닉네임", boxX, fy + 121, 0xFF7DD3FC, false);
+            g.text(this.font, "§b받는 사람 닉네임 (한글·영문 모두 가능)", boxX, fy + 121, 0xFF7DD3FC, false);
             g.text(this.font, "§e송금 금액 (원)", boxX, fy + 157, 0xFFFDE68A, false);
         } else if ("save".equals(activeTab)) {
             g.centeredText(this.font, "§6§l귤빛 자유 적금 §7(만기 시 이자 지급 · 중도 해지 가능)", fx + frameW / 2, bodyY + 10, 0xFFFFFFFF);
-            g.centeredText(this.font, "§f현재 적금: §e" + GyulUiKit.fmt(GyulbitGachaMod.bankSavBal) + "원 §8| §7상태: §f" + GyulbitGachaMod.bankSavDue,
+            g.centeredText(this.font, "§f현재 적금: §e" + GyulUiKit.fmtWon(GyulbitGachaMod.bankSavBal) + " §8| §7상태: §f" + GyulbitGachaMod.bankSavDue,
                     fx + frameW / 2, bodyY + 25, 0xFFE2E8F0);
             g.text(this.font, "§e적금 가입 금액 (원)", boxX, fy + 157, 0xFFFDE68A, false);
         } else {
             String warn = GyulbitGachaMod.bankLoanOverdue ? "§c§l[연체 중!] " : "";
-            g.centeredText(this.font, warn + "§f현재 대출금: §c" + GyulUiKit.fmt(GyulbitGachaMod.bankLoanBal) + "원 §8| §7만기: §f" + GyulbitGachaMod.bankLoanDue,
+            g.centeredText(this.font, warn + "§f현재 대출금: §c" + GyulUiKit.fmtWon(GyulbitGachaMod.bankLoanBal) + " §8| §7만기: §f" + GyulbitGachaMod.bankLoanDue,
                     fx + frameW / 2, bodyY + 14, 0xFFFFFFFF);
             g.centeredText(this.font, "§7대출 신청 또는 상환할 금액을 입력하고 아래 버튼을 누르세요", fx + frameW / 2, bodyY + 28, 0xFFCBD5E1);
             g.text(this.font, "§e대출 / 상환 금액 (원)", boxX, fy + 157, 0xFFFDE68A, false);
