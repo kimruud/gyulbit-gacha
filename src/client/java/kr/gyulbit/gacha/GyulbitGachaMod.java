@@ -28,6 +28,10 @@ public class GyulbitGachaMod implements ClientModInitializer {
     public static AuctionScreen activeAuctionScreen = null;
     public static MailboxScreen activeMailboxScreen = null;
     public static ArcadeScreen activeArcadeScreen = null;
+    public static IslandScreen activeIslandScreen = null;
+    public static SupportScreen activeSupportScreen = null;
+    public static RankingScreen activeRankingScreen = null;
+    public static AdminConfigScreen activeAdminScreen = null;
 
     public static long playerMoney = 0;
     public static long playerCash = 0;
@@ -63,6 +67,19 @@ public class GyulbitGachaMod implements ClientModInitializer {
 
     // 통합 상점 동적 스트리밍 버퍼
     public static final List<UnifiedShopScreen.ShopItemEntry> shopItemsBuffer = new ArrayList<>();
+
+    // 4단계 동적 스트리밍 버퍼
+    private static final List<SupportScreen.TicketEntry> supBuffer = new ArrayList<>();
+    private static boolean supIsAdminBuf = false;
+    private static String supTabBuf = "write";
+    private static final List<RankingScreen.RankEntry> rankBuffer = new ArrayList<>();
+    private static String rankCatBuf = "money";
+    private static int rankMyRankBuf = 0;
+    private static long rankMyValBuf = 0;
+    private static final List<AdminConfigScreen.ToggleEntry> admBuffer = new ArrayList<>();
+    private static String admWorldBuf = "world";
+    private static String admWeatherBuf = "자연";
+    private static String admTimeBuf = "자연";
     public static String pendingShopCat = "farm";
 
     // 퀘스트 동적 스트리밍 버퍼
@@ -281,6 +298,25 @@ public class GyulbitGachaMod implements ClientModInitializer {
 
             // === 3단계: 네온 오락실 프로토콜 ===
             if (raw.startsWith("[GYULARC_SYNC]|")) { handleArcSync(raw); return false; }
+
+            // === 4단계: 하늘섬 관리 프로토콜 ===
+            if (raw.startsWith("[GYULIS_OPEN]|")) { handleIsOpen(raw); return false; }
+            if (raw.startsWith("[GYULIS_TOAST]|")) { handleIsToast(raw); return false; }
+
+            // === 4단계: 1:1 고객센터 & 문의 관리 프로토콜 ===
+            if (raw.startsWith("[GYULSUP_BEGIN]|")) { handleSupBegin(raw); return false; }
+            if (raw.startsWith("[GYULSUP_ITEM]|")) { handleSupItem(raw); return false; }
+            if (raw.startsWith("[GYULSUP_END]|")) { handleSupEnd(raw); return false; }
+
+            // === 4단계: 명예의 전당 서버 랭킹 프로토콜 ===
+            if (raw.startsWith("[GYULRANK_BEGIN]|")) { handleRankBegin(raw); return false; }
+            if (raw.startsWith("[GYULRANK_ITEM]|")) { handleRankItem(raw); return false; }
+            if (raw.startsWith("[GYULRANK_END]|")) { handleRankEnd(raw); return false; }
+
+            // === 4단계: 관리자 통합 설정 콘솔 프로토콜 ===
+            if (raw.startsWith("[GYULADM_BEGIN]|")) { handleAdmBegin(raw); return false; }
+            if (raw.startsWith("[GYULADM_ITEM]|")) { handleAdmItem(raw); return false; }
+            if (raw.startsWith("[GYULADM_END]|")) { handleAdmEnd(raw); return false; }
 
             // 로딩 화면 진행 중에는 일반 채팅창 출력 완전 차단 (로딩 완료 후 정상 표시)
             if (!clientReadySent) {
