@@ -961,6 +961,152 @@ public class GyulbitGachaMod implements ClientModInitializer {
         });
     }
 
+    // ================= 4단계: 하늘섬 패킷 =================
+    private void handleIsOpen(String raw) {
+        String[] p = raw.split("\\|", -1);
+        String tab = (p.length >= 2) ? p[1] : "main";
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f, 1.25f);
+            IslandScreen sc = new IslandScreen(tab);
+            activeIslandScreen = sc;
+            mc.gui.setScreen(sc);
+        });
+    }
+
+    private void handleIsToast(String raw) {
+        String[] p = raw.split("\\|", -1);
+        String msg = (p.length >= 2) ? p[1] : "";
+        boolean isErr = (p.length >= 3) && "1".equals(p[2]);
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (activeIslandScreen != null && !msg.isEmpty()) {
+                activeIslandScreen.showToast(msg, isErr);
+            }
+        });
+    }
+
+    // ================= 4단계: 1:1 고객센터 패킷 =================
+    private void handleSupBegin(String raw) {
+        String[] p = raw.split("\\|", -1);
+        supBuffer.clear();
+        supIsAdminBuf = (p.length >= 2) && "1".equals(p[1]);
+        supTabBuf = (p.length >= 3 && !p[2].isEmpty()) ? p[2] : "write";
+    }
+
+    private void handleSupItem(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 5) {
+            supBuffer.add(new SupportScreen.TicketEntry(p[1], p[2], p[3], p[4]));
+        }
+    }
+
+    private void handleSupEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        boolean celeb = (p.length >= 5) && "1".equals(p[4]);
+        List<SupportScreen.TicketEntry> copy = new ArrayList<>(supBuffer);
+        boolean isAdm = supIsAdminBuf;
+        String tab = supTabBuf;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeSupportScreen != null) {
+                activeSupportScreen.updateTickets(isAdm, copy, toast, isErr, celeb);
+            } else {
+                playSound(SoundEvents.BOOK_PAGE_TURN, 0.8f, 1.15f);
+                SupportScreen sc = new SupportScreen(isAdm, copy, tab);
+                activeSupportScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
+        });
+    }
+
+    // ================= 4단계: 명예의 전당 랭킹 패킷 =================
+    private void handleRankBegin(String raw) {
+        String[] p = raw.split("\\|", -1);
+        rankBuffer.clear();
+        rankCatBuf = (p.length >= 2 && !p[1].isEmpty()) ? p[1] : "money";
+        rankMyRankBuf = (p.length >= 3) ? (int) parseLong(p[2], 0) : 0;
+        rankMyValBuf = (p.length >= 4) ? parseLong(p[3], 0) : 0;
+    }
+
+    private void handleRankItem(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 6) {
+            rankBuffer.add(new RankingScreen.RankEntry(
+                    (int) parseLong(p[1], 1),
+                    p[2],
+                    parseLong(p[3], 0),
+                    p[4],
+                    "1".equals(p[5])
+            ));
+        }
+    }
+
+    private void handleRankEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        List<RankingScreen.RankEntry> copy = new ArrayList<>(rankBuffer);
+        String cat = rankCatBuf;
+        int mr = rankMyRankBuf;
+        long mv = rankMyValBuf;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (activeRankingScreen != null) {
+                activeRankingScreen.updateRank(cat, mr, mv, copy);
+            } else if (open) {
+                playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.7f, 1.35f);
+                RankingScreen sc = new RankingScreen(cat, mr, mv, copy);
+                activeRankingScreen = sc;
+                mc.gui.setScreen(sc);
+            }
+        });
+    }
+
+    // ================= 4단계: 관리자 콘솔 패킷 =================
+    private void handleAdmBegin(String raw) {
+        String[] p = raw.split("\\|", -1);
+        admBuffer.clear();
+        admWorldBuf = (p.length >= 2 && !p[1].isEmpty()) ? p[1] : "world";
+        admWeatherBuf = (p.length >= 3 && !p[2].isEmpty()) ? p[2] : "자연";
+        admTimeBuf = (p.length >= 4 && !p[3].isEmpty()) ? p[3] : "자연";
+    }
+
+    private void handleAdmItem(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 5) {
+            admBuffer.add(new AdminConfigScreen.ToggleEntry(
+                    p[1], p[2], p[3], "1".equals(p[4])
+            ));
+        }
+    }
+
+    private void handleAdmEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        List<AdminConfigScreen.ToggleEntry> copy = new ArrayList<>(admBuffer);
+        String wn = admWorldBuf;
+        String wl = admWeatherBuf;
+        String tl = admTimeBuf;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeAdminScreen != null) {
+                activeAdminScreen.syncState(copy, wn, wl, tl, toast, isErr);
+            } else {
+                playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.75f, 1.2f);
+                AdminConfigScreen sc = new AdminConfigScreen(copy, wn, wl, tl);
+                activeAdminScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
+        });
+    }
+
     private static long parseLong(String s, long fallback) {
         try {
             return Long.parseLong(s.trim());
