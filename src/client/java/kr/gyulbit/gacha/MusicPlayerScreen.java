@@ -150,10 +150,10 @@ public class MusicPlayerScreen extends Screen {
         float elapsed = (now - openMs) / 1000.0f;
         hits.clear();
 
-        GyulUiKit.drawFullTex(g, TEX_BG, this.width, this.height, 0xFFFFFFFF);
+        GyulUiKit.drawFullTex(g, TEX_BG, 0, 0, this.width, this.height);
         g.fill(0, 0, this.width, this.height, 0x92060812);
         int accent = currentAccent();
-        GyulUiKit.drawAmbientParticles(g, this.width, this.height, elapsed, 20, accent, 0xFFEC4899);
+        GyulUiKit.drawAmbientParticles(g, this.width, this.height, openMs, accent & 0xFFFFFF, 0xEC4899, 0x38BDF8, 20);
 
         int panelW = Math.min(730, this.width - 28);
         int panelH = Math.min(410, this.height - 38);
@@ -205,7 +205,7 @@ public class MusicPlayerScreen extends Screen {
         int curSec = playing ? (int) (((now - playStartMs) / 1000L) % dur) : 0;
         float prog = playing ? Math.min(1.0f, (float) curSec / (float) dur) : 0f;
 
-        GyulUiKit.drawProgressBar(g, barX, barY, barW, 6, prog, accent, 0xFFFDE047, elapsed);
+        GyulUiKit.drawProgressBar(g, barX, barY, barW, 6, prog, accent, 0xFFFDE047, 0xAA0F172A);
         g.text(this.font, fmtTime(curSec), barX, barY + 10, 0xFFCBD5E1, false);
         String durStr = fmtTime(dur);
         g.text(this.font, durStr, barX + barW - this.font.width(durStr), barY + 10, 0xFF94A3B8, false);
@@ -322,7 +322,7 @@ public class MusicPlayerScreen extends Screen {
         }
 
         if (now < toastUntilMs && !toastMsg.isEmpty()) {
-            GyulUiKit.drawToast(g, this.font, this.width / 2, py + panelH - 18, toastMsg, false);
+            GyulUiKit.drawToast(g, this.font, this.width, toastMsg, false, toastUntilMs);
         }
 
         super.extractRenderState(g, mouseX, mouseY, delta);

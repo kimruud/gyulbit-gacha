@@ -94,9 +94,9 @@ public class LevelScreen extends Screen {
         float elapsed = (now - openMs) / 1000.0f;
         hits.clear();
 
-        GyulUiKit.drawFullTex(g, TEX_BG, this.width, this.height, 0xFFFFFFFF);
+        GyulUiKit.drawFullTex(g, TEX_BG, 0, 0, this.width, this.height);
         g.fill(0, 0, this.width, this.height, 0x8C060914);
-        GyulUiKit.drawAmbientParticles(g, this.width, this.height, elapsed, 22, 0xFBBF24, 0x38BDF8);
+        GyulUiKit.drawAmbientParticles(g, this.width, this.height, openMs, 0xFBBF24, 0x38BDF8, 0xFDE047, 22);
 
         int panelW = Math.min(720, this.width - 28);
         int panelH = Math.min(400, this.height - 40);
@@ -121,8 +121,8 @@ public class LevelScreen extends Screen {
         boolean t2 = "rank".equals(activeTab);
         boolean h1 = mouseX >= px && mouseX <= px + 168 && mouseY >= tabY && mouseY <= tabY + 28;
         boolean h2 = mouseX >= px + 176 && mouseX <= px + 360 && mouseY >= tabY && mouseY <= tabY + 28;
-        GyulUiKit.drawTabPill(g, this.font, px, tabY, 168, 28, "🌟 내 통합 레벨 현황", t1, h1, 0xFFF59E0B);
-        GyulUiKit.drawTabPill(g, this.font, px + 176, tabY, 184, 28, "🏆 통합 레벨 TOP 10", t2, h2, 0xFF38BDF8);
+        GyulUiKit.drawTabPill(g, this.font, px, tabY, 168, 28, "🌟 내 통합 레벨 현황", 0xF59E0B, t1, h1);
+        GyulUiKit.drawTabPill(g, this.font, px + 176, tabY, 184, 28, "🏆 통합 레벨 TOP 10", 0x38BDF8, t2, h2);
         hits.add(new GyulUiKit.HitRect(px, tabY, 168, 28, () -> {
             activeTab = "profile";
             GyulbitGachaMod.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.6f, 1.2f);
@@ -180,7 +180,7 @@ public class LevelScreen extends Screen {
         int barW = leftW - 36;
         g.text(this.font, "경험치 진행도  " + String.format("%,d", xp) + " / " + String.format("%,d", reqXp) + " XP (" + pct + "%)",
                 barX, barY, 0xFFE2E8F0, true);
-        GyulUiKit.drawProgressBar(g, barX, barY + 14, barW, 14, ratio, 0xFFF59E0B, 0xFFFDE047, elapsed);
+        GyulUiKit.drawProgressBar(g, barX, barY + 14, barW, 14, ratio, 0xFFF59E0B, 0xFFFDE047, 0xAA0F172A);
 
         // 다음 레벨 보상 배너
         int rewY = barY + 38;

@@ -129,9 +129,9 @@ public class PartyScreen extends Screen {
         float elapsed = (now - openMs) / 1000.0f;
         hits.clear();
 
-        GyulUiKit.drawFullTex(g, TEX_BG, this.width, this.height, 0xFFFFFFFF);
+        GyulUiKit.drawFullTex(g, TEX_BG, 0, 0, this.width, this.height);
         g.fill(0, 0, this.width, this.height, 0x8E080B14);
-        GyulUiKit.drawAmbientParticles(g, this.width, this.height, elapsed, 18, 0xFF34D399, 0xFFFBBF24);
+        GyulUiKit.drawAmbientParticles(g, this.width, this.height, openMs, 0x34D399, 0xFBBF24, 0x38BDF8, 18);
 
         int panelW = Math.min(720, this.width - 28);
         int panelH = Math.min(400, this.height - 40);
@@ -304,7 +304,7 @@ public class PartyScreen extends Screen {
 
         GyulUiKit.updateAndDrawBurst(g, particles, dt);
         if (now < toastUntilMs && !toastMsg.isEmpty()) {
-            GyulUiKit.drawToast(g, this.font, this.width / 2, py + panelH - 18, toastMsg, toastErr);
+            GyulUiKit.drawToast(g, this.font, this.width, toastMsg, toastErr, toastUntilMs);
         }
 
         super.extractRenderState(g, mouseX, mouseY, delta);
