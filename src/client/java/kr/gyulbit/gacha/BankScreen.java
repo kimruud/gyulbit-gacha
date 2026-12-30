@@ -32,6 +32,7 @@ public class BankScreen extends Screen {
     private final List<GyulUiKit.BurstParticle> burstParticles = new ArrayList<>();
 
     private String activeTab = "tx";
+    private int savDays = 7;
     private EditBox amountBox;
     private EditBox targetBox;
 
@@ -210,10 +211,38 @@ public class BankScreen extends Screen {
             g.text(this.font, "§b받는 사람 닉네임 (한글·영문 모두 가능)", boxX, fy + 121, 0xFF7DD3FC, false);
             g.text(this.font, "§e송금 금액 (원)", boxX, fy + 157, 0xFFFDE68A, false);
         } else if ("save".equals(activeTab)) {
-            g.centeredText(this.font, "§6§l귤빛 자유 적금 §7(만기 시 이자 지급 · 중도 해지 가능)", fx + frameW / 2, bodyY + 10, 0xFFFFFFFF);
-            g.centeredText(this.font, "§f현재 적금: §e" + GyulUiKit.fmtWon(GyulbitGachaMod.bankSavBal) + " §8| §7상태: §f" + GyulbitGachaMod.bankSavDue,
-                    fx + frameW / 2, bodyY + 25, 0xFFE2E8F0);
-            g.text(this.font, "§e적금 가입 금액 (원)", boxX, fy + 157, 0xFFFDE68A, false);
+            String rateStr = switch (savDays) {
+                case 1 -> "0.6%";
+                case 3 -> "0.8%";
+                case 7 -> "1.0%";
+                case 14 -> "1.6%";
+                default -> "2.5%";
+            };
+            g.centeredText(this.font, "§6§l귤빛 정기 적금 §7(현재: §e" + GyulUiKit.fmtCardWon(GyulbitGachaMod.bankSavBal) + " §8| §f" + GyulbitGachaMod.bankSavDue + "§7)",
+                    fx + frameW / 2, bodyY + 9, 0xFFFFFFFF);
+            // 적금 기간 선택 (1일 / 3일 / 7일 / 14일 / 30일)
+            int[] dayOpts = {1, 3, 7, 14, 30};
+            String[] dayLabels = {"1일", "3일", "7일", "14일", "30일"};
+            int dY = fy + 132;
+            int dGap = 4;
+            int dW = (boxW - dGap * 4) / 5;
+            for (int i = 0; i < 5; i++) {
+                int dx = boxX + i * (dW + dGap);
+                int dv = dayOpts[i];
+                boolean dSel = (savDays == dv);
+                boolean dHov = mouseX >= dx && mouseX <= dx + dW && mouseY >= dY && mouseY <= dY + 18;
+                GyulUiKit.drawPillButton(g, this.font, dx, dY, dW, 18, dayLabels[i],
+                        dSel ? 0xEED97706 : 0xCC133A2E, dSel ? 0xEE92400E : 0xCC0A221B,
+                        dSel ? 0xFFFDE047 : 0x8834D399, dHov, true);
+                hits.add(new GyulUiKit.HitRect(dx, dY, dW, 18, () -> {
+                    savDays = dv;
+                    GyulbitGachaMod.playSound(SoundEvents.UI_BUTTON_CLICK, 0.5f, 1.3f);
+                }));
+            }
+            String savAmtLbl = (GyulbitGachaMod.bankSavBal > 0)
+                    ? "§e추가 납입 금액 (원) §7(이미 가입 중)"
+                    : ("§e적금 가입 금액 (원) §8· §a" + savDays + "일 / 매일 " + rateStr);
+            g.text(this.font, savAmtLbl, boxX, fy + 157, 0xFFFDE68A, false);
         } else {
             String warn = GyulbitGachaMod.bankLoanOverdue ? "§c§l[연체 중!] " : "";
             g.centeredText(this.font, warn + "§f현재 대출금: §c" + GyulUiKit.fmtWon(GyulbitGachaMod.bankLoanBal) + " §8| §7만기: §f" + GyulbitGachaMod.bankLoanDue,
@@ -270,10 +299,11 @@ public class BankScreen extends Screen {
         } else if ("save".equals(activeTab)) {
             boolean joinH = mouseX >= boxX && mouseX <= boxX + halfW && mouseY >= actY && mouseY <= actY + 24;
             boolean endH = mouseX >= boxX + halfW + 8 && mouseX <= boxX + boxW && mouseY >= actY && mouseY <= actY + 24;
-            GyulUiKit.drawPillButton(g, this.font, boxX, actY, halfW, 24, "📈 적금 가입", 0xEED97706, 0xEE92400E, 0xFFFDE047, joinH, true);
+            String joinLbl = (GyulbitGachaMod.bankSavBal > 0) ? "📈 추가 납입" : ("📈 " + savDays + "일 적금 가입");
+            GyulUiKit.drawPillButton(g, this.font, boxX, actY, halfW, 24, joinLbl, 0xEED97706, 0xEE92400E, 0xFFFDE047, joinH, true);
             GyulUiKit.drawPillButton(g, this.font, boxX + halfW + 8, actY, halfW, 24, "🔓 적금 수령·해지", 0xEE059669, 0xEE065F46, 0xFF6EE7B7, endH, GyulbitGachaMod.bankSavBal > 0);
             hits.add(new GyulUiKit.HitRect(boxX, actY, halfW, 24, () ->
-                    GyulbitGachaMod.sendServerCommand("gyul_bank_act save_join " + parseAmount())));
+                    GyulbitGachaMod.sendServerCommand("gyul_bank_act save_join " + parseAmount() + " " + savDays)));
             if (GyulbitGachaMod.bankSavBal > 0) {
                 hits.add(new GyulUiKit.HitRect(boxX + halfW + 8, actY, halfW, 24, () ->
                         GyulbitGachaMod.sendServerCommand("gyul_bank_act save_claim 0")));
