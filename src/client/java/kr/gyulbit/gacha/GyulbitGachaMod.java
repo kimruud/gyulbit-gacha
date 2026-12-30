@@ -36,6 +36,10 @@ public class GyulbitGachaMod implements ClientModInitializer {
     public static MusicPlayerScreen activeMusicScreen = null;
     public static PartyScreen activePartyScreen = null;
     public static GuildScreen activeGuildScreen = null;
+    public static BattlePassScreen activeBattlePassScreen = null;
+    public static CodexScreen activeCodexScreen = null;
+    public static GyulTitleScreen activeTitleScreen = null;
+    public static PetScreen activePetScreen = null;
 
     public static long playerMoney = 0;
     public static long playerCash = 0;
@@ -102,6 +106,22 @@ public class GyulbitGachaMod implements ClientModInitializer {
     private static String gldNameBuf = "", gldBuffBuf = "", gldPendingBuf = "";
     private static int gldLvBuf = 1, gldMaxBuf = 10;
     private static long gldBankBuf = 0, gldNextCostBuf = 0;
+
+    // 5단계-B 동적 스트리밍 버퍼
+    private static final List<BattlePassScreen.TierEntry> bpTierBuffer = new ArrayList<>();
+    private static final List<BattlePassScreen.MissionEntry> bpMisBuffer = new ArrayList<>();
+    private static int bpSeasonBuf = 1, bpTierBuf = 0, bpXpBuf = 0, bpMaxXpBuf = 1000;
+
+    private static final List<CodexScreen.DexEntry> dexBuffer = new ArrayList<>();
+    private static int dexOwnBuf = 0, dexTotBuf = 1, dexPgBuf = 1, dexMaxPgBuf = 1;
+    private static String dexFilterBuf = "all";
+
+    private static final List<GyulTitleScreen.TitleEntry> titBuffer = new ArrayList<>();
+    private static String titEqIdBuf = "", titEqTagBuf = "없음";
+
+    private static final List<PetScreen.PetEntry> petBuffer = new ArrayList<>();
+    private static long petMonBuf = 0;
+    private static String petNameBuf = "";
     private static String admWorldBuf = "world";
     private static String admWeatherBuf = "자연";
     private static String admTimeBuf = "자연";
@@ -362,6 +382,27 @@ public class GyulbitGachaMod implements ClientModInitializer {
             if (raw.startsWith("[GYULGLD_BEGIN]|")) { handleGldBegin(raw); return false; }
             if (raw.startsWith("[GYULGLD_MEM]|")) { handleGldMem(raw); return false; }
             if (raw.startsWith("[GYULGLD_END]|")) { handleGldEnd(raw); return false; }
+
+            // === 5단계-B: 시즌 배틀패스 프로토콜 ===
+            if (raw.startsWith("[GYULBP_BEGIN]|")) { handleBpBegin(raw); return false; }
+            if (raw.startsWith("[GYULBP_TIER]|")) { handleBpTier(raw); return false; }
+            if (raw.startsWith("[GYULBP_MIS]|")) { handleBpMis(raw); return false; }
+            if (raw.startsWith("[GYULBP_END]|")) { handleBpEnd(raw); return false; }
+
+            // === 5단계-B: 전 아이템 도감 프로토콜 ===
+            if (raw.startsWith("[GYULDEX_BEGIN]|")) { handleDexBegin(raw); return false; }
+            if (raw.startsWith("[GYULDEX_ITEM]|")) { handleDexItem(raw); return false; }
+            if (raw.startsWith("[GYULDEX_END]|")) { handleDexEnd(raw); return false; }
+
+            // === 5단계-B: 명예의 칭호 프로토콜 ===
+            if (raw.startsWith("[GYULTIT_BEGIN]|")) { handleTitBegin(raw); return false; }
+            if (raw.startsWith("[GYULTIT_ITEM]|")) { handleTitItem(raw); return false; }
+            if (raw.startsWith("[GYULTIT_END]|")) { handleTitEnd(raw); return false; }
+
+            // === 5단계-B: 미니 펫 성소 프로토콜 ===
+            if (raw.startsWith("[GYULPET_BEGIN]|")) { handlePetBegin(raw); return false; }
+            if (raw.startsWith("[GYULPET_ITEM]|")) { handlePetItem(raw); return false; }
+            if (raw.startsWith("[GYULPET_END]|")) { handlePetEnd(raw); return false; }
 
             // 로딩 화면 진행 중에는 일반 채팅창 출력 완전 차단 (로딩 완료 후 정상 표시)
             if (!clientReadySent) {
@@ -1324,6 +1365,179 @@ public class GyulbitGachaMod implements ClientModInitializer {
                 playSound(SoundEvents.UI_TOAST_IN, 0.7f, 1.2f);
                 GuildScreen sc = new GuildScreen(inG, isL, isO, gn, lv, mx, bk, nc, bd, pg, copy);
                 activeGuildScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
+        });
+    }
+
+    // ================= 5단계-B: 시즌 배틀패스 패킷 =================
+    private void handleBpBegin(String raw) {
+        String[] p = raw.split("\\|", -1);
+        bpTierBuffer.clear();
+        bpMisBuffer.clear();
+        if (p.length >= 5) {
+            bpSeasonBuf = (int) parseLong(p[1], 1);
+            bpTierBuf = (int) parseLong(p[2], 0);
+            bpXpBuf = (int) parseLong(p[3], 0);
+            bpMaxXpBuf = (int) parseLong(p[4], 1000);
+        }
+    }
+
+    private void handleBpTier(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 6) {
+            bpTierBuffer.add(new BattlePassScreen.TierEntry(
+                    (int) parseLong(p[1], 1), parseLong(p[2], 0), p[3],
+                    "1".equals(p[4]), "1".equals(p[5])));
+        }
+    }
+
+    private void handleBpMis(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 6) {
+            bpMisBuffer.add(new BattlePassScreen.MissionEntry(
+                    p[1], p[2], (int) parseLong(p[3], 0), (int) parseLong(p[4], 1), "1".equals(p[5])));
+        }
+    }
+
+    private void handleBpEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        boolean celeb = (p.length >= 5) && "1".equals(p[4]);
+        List<BattlePassScreen.TierEntry> tCopy = new ArrayList<>(bpTierBuffer);
+        List<BattlePassScreen.MissionEntry> mCopy = new ArrayList<>(bpMisBuffer);
+        int s = bpSeasonBuf, tr = bpTierBuf, xp = bpXpBuf, mx = bpMaxXpBuf;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeBattlePassScreen != null) {
+                activeBattlePassScreen.syncState(s, tr, xp, mx, tCopy, mCopy, toast, isErr, celeb);
+            } else {
+                playSound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 0.65f, 1.2f);
+                BattlePassScreen sc = new BattlePassScreen(s, tr, xp, mx, tCopy, mCopy);
+                activeBattlePassScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
+        });
+    }
+
+    // ================= 5단계-B: 전 아이템 도감 패킷 =================
+    private void handleDexBegin(String raw) {
+        String[] p = raw.split("\\|", -1);
+        dexBuffer.clear();
+        if (p.length >= 6) {
+            dexOwnBuf = (int) parseLong(p[1], 0);
+            dexTotBuf = (int) parseLong(p[2], 1);
+            dexPgBuf = (int) parseLong(p[3], 1);
+            dexMaxPgBuf = (int) parseLong(p[4], 1);
+            dexFilterBuf = p[5];
+        }
+    }
+
+    private void handleDexItem(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 3) {
+            dexBuffer.add(new CodexScreen.DexEntry(p[1], "1".equals(p[2])));
+        }
+    }
+
+    private void handleDexEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        boolean celeb = (p.length >= 5) && "1".equals(p[4]);
+        List<CodexScreen.DexEntry> copy = new ArrayList<>(dexBuffer);
+        int ow = dexOwnBuf, tot = dexTotBuf, pg = dexPgBuf, mpg = dexMaxPgBuf;
+        String fl = dexFilterBuf;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (activeCodexScreen != null) {
+                activeCodexScreen.syncState(ow, tot, pg, mpg, fl, copy, toast, isErr, celeb);
+            } else if (open) {
+                playSound(SoundEvents.BOOK_PAGE_TURN, 0.8f, 1.15f);
+                CodexScreen sc = new CodexScreen(ow, tot, pg, mpg, fl, copy);
+                activeCodexScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
+        });
+    }
+
+    // ================= 5단계-B: 명예의 칭호 패킷 =================
+    private void handleTitBegin(String raw) {
+        String[] p = raw.split("\\|", -1);
+        titBuffer.clear();
+        titEqIdBuf = (p.length >= 2) ? p[1] : "";
+        titEqTagBuf = (p.length >= 3) ? p[2] : "없음";
+    }
+
+    private void handleTitItem(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 7) {
+            titBuffer.add(new GyulTitleScreen.TitleEntry(
+                    p[1], p[2], p[3], p[4], "1".equals(p[5]), "1".equals(p[6])));
+        }
+    }
+
+    private void handleTitEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        boolean celeb = (p.length >= 5) && "1".equals(p[4]);
+        List<GyulTitleScreen.TitleEntry> copy = new ArrayList<>(titBuffer);
+        String eqId = titEqIdBuf, eqTag = titEqTagBuf;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeTitleScreen != null) {
+                activeTitleScreen.syncState(eqId, eqTag, copy, toast, isErr, celeb);
+            } else {
+                playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.75f, 1.3f);
+                GyulTitleScreen sc = new GyulTitleScreen(eqId, eqTag, copy);
+                activeTitleScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
+        });
+    }
+
+    // ================= 5단계-B: 미니 펫 성소 패킷 =================
+    private void handlePetBegin(String raw) {
+        String[] p = raw.split("\\|", -1);
+        petBuffer.clear();
+        petMonBuf = (p.length >= 2) ? parseLong(p[1], 0) : 0;
+        petNameBuf = (p.length >= 3) ? p[2] : "";
+    }
+
+    private void handlePetItem(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 7) {
+            petBuffer.add(new PetScreen.PetEntry(
+                    p[1], p[2], p[3], parseLong(p[4], 0), "1".equals(p[5]), "1".equals(p[6])));
+        }
+    }
+
+    private void handlePetEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        boolean celeb = (p.length >= 5) && "1".equals(p[4]);
+        List<PetScreen.PetEntry> copy = new ArrayList<>(petBuffer);
+        long mon = petMonBuf;
+        String cnm = petNameBuf;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activePetScreen != null) {
+                activePetScreen.syncState(mon, cnm, copy, toast, isErr, celeb);
+            } else {
+                playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.75f, 1.4f);
+                PetScreen sc = new PetScreen(mon, cnm, copy);
+                activePetScreen = sc;
                 mc.gui.setScreen(sc);
                 if (!toast.isEmpty()) sc.showToast(toast, isErr);
             }
