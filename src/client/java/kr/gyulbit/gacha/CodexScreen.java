@@ -1,5 +1,6 @@
 package kr.gyulbit.gacha;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -10,21 +11,26 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Util;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * 귤빛마을 AAA 전 아이템 도감 60fps UI (도감.sk 100% 연동)
- * - 자동 한국어 아이템 번역 + 마일스톤(50/100/250/500/1000종) 진행도 + 필터(전체/등록완료/미등록) + 인벤토리 원클릭 일괄 등록
+ * 귤빛마을 AAA 왕립 대도감 60fps UI (도감.sk 100% 연동)
+ * - 황금 날개 크레스트 헤더 + 실제 아이템/블록 텍스처 아이콘 자동 렌더링 + 이중 골드 벨벳 슬롯
  */
 public class CodexScreen extends Screen {
     public record DexEntry(String key, boolean owned) {}
 
     private static final Identifier TEX_BG = GyulUiKit.tex("bg_codex.png");
+    private static final Identifier TEX_BANNER = GyulUiKit.tex("ui_crest_banner.png");
+    private static final Identifier TEX_NONE = Identifier.fromNamespaceAndPath("gyulbitgacha", "none");
 
     private final List<DexEntry> entries = new ArrayList<>();
     private final List<GyulUiKit.HitRect> hits = new ArrayList<>();
     private final List<GyulUiKit.BurstParticle> particles = new ArrayList<>();
+    private final Map<String, Identifier> iconCache = new HashMap<>();
 
     private int ownedCount = 0;
     private int totalCount = 1;
@@ -57,7 +63,7 @@ public class CodexScreen extends Screen {
         if (toast != null && !toast.isEmpty()) showToast(toast, isErr);
         if (celeb) {
             int[] pal = {0x34D399, 0xFDE047, 0x38BDF8, 0xFFFFFF};
-            GyulUiKit.spawnBurst(particles, this.width * 0.5f, this.height * 0.45f, 44, pal);
+            GyulUiKit.spawnBurst(particles, this.width * 0.5f, this.height * 0.45f, 48, pal);
             GyulbitGachaMod.playSound(SoundEvents.PLAYER_LEVELUP, 0.75f, 1.3f);
         }
     }
@@ -79,39 +85,68 @@ public class CodexScreen extends Screen {
         return rawKey.replace('_', ' ');
     }
 
+    private Identifier resolveItemTex(String rawKey) {
+        if (rawKey == null || rawKey.isEmpty()) return null;
+        String norm = rawKey.trim().toLowerCase(Locale.ROOT).replace(' ', '_');
+        Identifier cached = iconCache.get(norm);
+        if (cached != null) return cached.equals(TEX_NONE) ? null : cached;
+
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.getResourceManager() != null) {
+            Identifier itemId = Identifier.fromNamespaceAndPath("minecraft", "textures/item/" + norm + ".png");
+            if (mc.getResourceManager().getResource(itemId).isPresent()) {
+                iconCache.put(norm, itemId);
+                return itemId;
+            }
+            Identifier blockId = Identifier.fromNamespaceAndPath("minecraft", "textures/block/" + norm + ".png");
+            if (mc.getResourceManager().getResource(blockId).isPresent()) {
+                iconCache.put(norm, blockId);
+                return blockId;
+            }
+        }
+        iconCache.put(norm, TEX_NONE);
+        return null;
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         long now = Util.getMillis();
         float dt = Math.min(0.05f, (now - lastFrameMs) / 1000.0f);
         lastFrameMs = now;
+        float elapsed = (now - openMs) / 1000.0f;
         hits.clear();
 
         GyulUiKit.drawFullTex(g, TEX_BG, 0, 0, this.width, this.height);
-        g.fill(0, 0, this.width, this.height, 0x8C060D12);
-        GyulUiKit.drawAmbientParticles(g, this.width, this.height, openMs, 0x34D399, 0xFDE047, 0x38BDF8, 24);
+        g.fillGradient(0, 0, this.width, this.height, 0x6E040C10, 0xB003080C);
+        GyulUiKit.drawAmbientParticles(g, this.width, this.height, openMs, 0x34D399, 0xFDE68A, 0x38BDF8, 28);
 
-        int panelW = Math.min(750, this.width - 24);
-        int panelH = Math.min(410, this.height - 34);
+        int panelW = Math.min(760, this.width - 28);
+        int panelH = Math.min(420, this.height - 24);
         int px = (this.width - panelW) / 2;
         int py = (this.height - panelH) / 2;
 
-        // 상단 도감 헤더
-        GyulUiKit.drawGlassPanel(g, px, py, panelW, 56, 0xDD0D1E22, 0xDD071216, 0xAA34D399, 0xFF34D399);
+        // 황금 날개 크레스트 헤더
+        int banW = Math.min(this.width - 8, panelW + 74);
+        GyulUiKit.drawFullTex(g, TEX_BANNER, (this.width - banW) / 2, py - 8, banW, 80);
+
         float pct = Math.min(100.0f, (ownedCount * 100.0f) / (float) totalCount);
-        g.text(this.font, "📖 귤빛마을 대도감 (수집률 " + String.format("%.1f%%", pct) + ")", px + 16, py + 10, 0xFF6EE7B7, true);
-        g.text(this.font, "수집 완료: " + String.format("%,d", ownedCount) + " / " + String.format("%,d", totalCount) + "종  ·  마일스톤 50 / 100 / 250 / 500 / 1,000종 보상!",
-                px + 16, py + 24, 0xFFCBD5E1, false);
-        GyulUiKit.drawProgressBar(g, px + 16, py + 39, panelW - 150, 9, pct / 100.0f, 0xFF10B981, 0xFFFDE047, 0xAA0A1018);
+        g.centeredText(this.font, "✦  귤빛마을 왕립 대도감  ·  수집률 " + String.format("%.1f%%", pct) + "  ✦",
+                this.width / 2, py + 15, 0xFFFDE68A);
+        g.centeredText(this.font, "수집 완료  " + String.format("%,d", ownedCount) + " / " + String.format("%,d", totalCount) + "종   ·   마일스톤 50 / 100 / 250 / 500 / 1,000종",
+                this.width / 2, py + 29, 0xFFD1FAE5);
+        int barW = Math.min(420, panelW - 220);
+        GyulUiKit.drawProgressBar(g, (this.width - barW) / 2, py + 44, barW, 8, pct / 100.0f, 0xFF10B981, 0xFFFDE047, 0xCC061014);
 
-        int closeX = px + panelW - 34;
-        boolean closeHov = mouseX >= closeX && mouseX <= closeX + 24 && mouseY >= py + 10 && mouseY <= py + 34;
-        GyulUiKit.drawPillButton(g, this.font, closeX, py + 10, 24, 24, "✕",
-                0xFF991B1B, 0xFF7F1D1D, 0xFFF87171, closeHov, true);
-        hits.add(new GyulUiKit.HitRect(closeX, py + 10, 24, 24, this::onClose));
+        int closeX = px + panelW - 28;
+        int closeY = py + 18;
+        boolean closeHov = mouseX >= closeX && mouseX <= closeX + 24 && mouseY >= closeY && mouseY <= closeY + 24;
+        GyulUiKit.drawPillButton(g, this.font, closeX, closeY, 24, 24, "✕",
+                0xFF7F1D1D, 0xFF450A0A, 0xFFFCA5A5, closeHov, true);
+        hits.add(new GyulUiKit.HitRect(closeX, closeY, 24, 24, this::onClose));
 
-        // 필터 탭 + 인벤토리 일괄 스캔 버튼
-        int tabY = py + 64;
-        String[][] filters = {{"all", "📚 전체 보기"}, {"done", "✔ 등록 완료"}, {"todo", "❓ 미등록만"}};
+        // 필터 탭 + 원클릭 일괄 등록
+        int tabY = py + 76;
+        String[][] filters = {{"all", "📚 전체 보기"}, {"done", "✦ 등록 완료"}, {"todo", "◈ 미등록만"}};
         for (int i = 0; i < filters.length; i++) {
             int fx = px + i * 116;
             boolean sel = filters[i][0].equals(filter);
@@ -124,19 +159,16 @@ public class CodexScreen extends Screen {
             }));
         }
 
-        // 인벤토리 일괄 등록 버튼
-        int scanX = px + panelW - 184;
-        boolean scanHov = mouseX >= scanX && mouseX <= scanX + 184 && mouseY >= tabY && mouseY <= tabY + 26;
-        GyulUiKit.drawPillButton(g, this.font, scanX, tabY, 184, 26, "✨ 인벤토리 원클릭 일괄 등록",
-                0xFFD97706, 0xFFB45309, 0xFFFDE047, scanHov, true);
-        hits.add(new GyulUiKit.HitRect(scanX, tabY, 184, 26, () -> {
-            GyulbitGachaMod.sendServerCommand("gyul_dex_scan");
-        }));
+        int scanX = px + panelW - 188;
+        boolean scanHov = mouseX >= scanX && mouseX <= scanX + 188 && mouseY >= tabY && mouseY <= tabY + 26;
+        GyulUiKit.drawPillButton(g, this.font, scanX, tabY, 188, 26, "✨ 인벤토리 원클릭 일괄 등록",
+                0xFFD97706, 0xFF92400E, 0xFFFDE68A, scanHov, true);
+        hits.add(new GyulUiKit.HitRect(scanX, tabY, 188, 26, () -> GyulbitGachaMod.sendServerCommand("gyul_dex_scan")));
 
-        // 도감 그리드 (4열 × 6행 = 24개/페이지)
+        // 럭셔리 벨벳 도감 패널 (4열 × 6행 = 24슬롯, 실제 아이템 아이콘 포함)
         int bodyY = tabY + 34;
         int bodyH = panelH - (bodyY - py);
-        GyulUiKit.drawGlassPanel(g, px, bodyY, panelW, bodyH, 0xCC0B1519, 0xCC060D11, 0x8834D399, 0xFF34D399);
+        GyulUiKit.drawGlassPanel(g, px, bodyY, panelW, bodyH, 0xD4091519, 0xD4050C0F, 0xAAFDE68A, 0xFFFDE047);
 
         if (entries.isEmpty()) {
             g.centeredText(this.font, "표시할 도감 항목이 없습니다.", px + panelW / 2, bodyY + bodyH / 2 - 4, 0xFF94A3B8);
@@ -153,15 +185,40 @@ public class CodexScreen extends Screen {
                 int row = i / cols;
                 int cx = px + 14 + col * (cw + gapX);
                 int cy = bodyY + 12 + row * (ch + gapY);
+                boolean hov = mouseX >= cx && mouseX <= cx + cw && mouseY >= cy && mouseY <= cy + ch;
 
-                GyulUiKit.fillRoundedR(g, cx, cy, cw, ch, 7,
-                        e.owned() ? 0xCC112A22 : 0xAA141923, e.owned() ? 0xCC0A1A15 : 0xAA0C1018);
-                GyulUiKit.drawRoundedBorderR(g, cx, cy, cw, ch, 7, e.owned() ? 0xAA34D399 : 0x44475569);
+                int bg1 = e.owned() ? 0xDD0F2B23 : 0xCC121622;
+                int bg2 = e.owned() ? 0xDD081914 : 0xCC0A0D16;
+                int bdr = e.owned() ? (hov ? 0xFFFDE68A : 0xBB34D399) : (hov ? 0x8894A3B8 : 0x44475569);
+                GyulUiKit.fillRoundedR(g, cx, cy, cw, ch, 7, bg1, bg2);
+                GyulUiKit.drawRoundedBorderR(g, cx, cy, cw, ch, 7, bdr);
 
-                String badge = e.owned() ? "✔ " : "❓ ";
-                String label = badge + koName(e.key());
-                g.text(this.font, GyulUiKit.trimFit(this.font, label, cw - 14),
-                        cx + 8, cy + (ch - 8) / 2, e.owned() ? 0xFF86EFAC : 0xFF94A3B8, e.owned());
+                // 좌측 아이템 보석 받침 + 실제 마인크래프트 아이콘!
+                int iconBox = Math.min(ch - 8, 22);
+                int ix = cx + 6;
+                int iy = cy + (ch - iconBox) / 2;
+                GyulUiKit.fillRoundedR(g, ix, iy, iconBox, iconBox, 5,
+                        e.owned() ? 0xCC133A2E : 0xAA0C101A, 0xCC06090F);
+                GyulUiKit.drawRoundedBorderR(g, ix, iy, iconBox, iconBox, 5,
+                        e.owned() ? 0x99FDE68A : 0x44475569);
+
+                Identifier tex = resolveItemTex(e.key());
+                if (tex != null) {
+                    int pad = Math.max(2, (iconBox - 16) / 2);
+                    GyulUiKit.drawFullTex(g, tex, ix + pad, iy + pad, iconBox - pad * 2, iconBox - pad * 2);
+                } else {
+                    g.centeredText(this.font, e.owned() ? "✦" : "?", ix + iconBox / 2, iy + iconBox / 2 - 4,
+                            e.owned() ? 0xFFFDE68A : 0xFF64748B);
+                }
+
+                // 아이템 한글명 + 상태 뱃지
+                String name = koName(e.key());
+                int textX = ix + iconBox + 7;
+                int maxTextW = cw - (iconBox + 28);
+                g.text(this.font, GyulUiKit.trimFit(this.font, name, maxTextW),
+                        textX, cy + (ch - 8) / 2, e.owned() ? 0xFFF8FAFC : 0xFF94A3B8, e.owned());
+                String st = e.owned() ? "✔" : "·";
+                g.text(this.font, st, cx + cw - 12, cy + (ch - 8) / 2, e.owned() ? 0xFF34D399 : 0xFF475569, e.owned());
             }
         }
 
@@ -171,9 +228,9 @@ public class CodexScreen extends Screen {
         boolean prevHov = mouseX >= midX - 110 && mouseX <= midX - 42 && mouseY >= navY && mouseY <= navY + 24;
         boolean nextHov = mouseX >= midX + 42 && mouseX <= midX + 110 && mouseY >= navY && mouseY <= navY + 24;
         GyulUiKit.drawPillButton(g, this.font, midX - 110, navY, 68, 24, "◀ 이전",
-                0xFF1E293B, 0xFF0F172A, 0xFF34D399, prevHov && page > 1, page > 1);
+                0xCC131C26, 0xCC090F16, 0xFFFDE68A, prevHov && page > 1, page > 1);
         GyulUiKit.drawPillButton(g, this.font, midX + 42, navY, 68, 24, "다음 ▶",
-                0xFF1E293B, 0xFF0F172A, 0xFF34D399, nextHov && page < maxPage, page < maxPage);
+                0xCC131C26, 0xCC090F16, 0xFFFDE68A, nextHov && page < maxPage, page < maxPage);
         g.centeredText(this.font, page + " / " + maxPage, midX, navY + 8, 0xFFFDE68A);
 
         if (page > 1) {
