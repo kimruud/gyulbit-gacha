@@ -32,6 +32,10 @@ public class GyulbitGachaMod implements ClientModInitializer {
     public static SupportScreen activeSupportScreen = null;
     public static RankingScreen activeRankingScreen = null;
     public static AdminConfigScreen activeAdminScreen = null;
+    public static LevelScreen activeLevelScreen = null;
+    public static MusicPlayerScreen activeMusicScreen = null;
+    public static PartyScreen activePartyScreen = null;
+    public static GuildScreen activeGuildScreen = null;
 
     public static long playerMoney = 0;
     public static long playerCash = 0;
@@ -77,6 +81,27 @@ public class GyulbitGachaMod implements ClientModInitializer {
     private static int rankMyRankBuf = 0;
     private static long rankMyValBuf = 0;
     private static final List<AdminConfigScreen.ToggleEntry> admBuffer = new ArrayList<>();
+
+    // 5단계-A 동적 스트리밍 버퍼
+    private static final List<LevelScreen.LevelRankEntry> lvTopBuffer = new ArrayList<>();
+    private static int lvBufLv = 1, lvBufMax = 100, lvBufPass = 0, lvBufRank = 0;
+    private static long lvBufXp = 0, lvBufReq = 100, lvBufRew = 1000, lvBufMon = 0, lvBufBank = 0, lvBufCash = 0;
+    private static String lvBufGuild = "미가입";
+
+    private static final List<MusicPlayerScreen.TrackEntry> bgmBuffer = new ArrayList<>();
+    private static int bgmPlayingBuf = 0, bgmVolBuf = 70;
+    private static String bgmModeBuf = "repeat_all";
+
+    private static final List<PartyScreen.PartyMember> ptyBuffer = new ArrayList<>();
+    private static boolean ptyInBuf = false, ptyLeaderBuf = false;
+    private static int ptyMaxBuf = 6;
+    private static String ptyPendingBuf = "";
+
+    private static final List<GuildScreen.GuildMember> gldBuffer = new ArrayList<>();
+    private static boolean gldInBuf = false, gldLeaderBuf = false, gldOfficerBuf = false;
+    private static String gldNameBuf = "", gldBuffBuf = "", gldPendingBuf = "";
+    private static int gldLvBuf = 1, gldMaxBuf = 10;
+    private static long gldBankBuf = 0, gldNextCostBuf = 0;
     private static String admWorldBuf = "world";
     private static String admWeatherBuf = "자연";
     private static String admTimeBuf = "자연";
@@ -317,6 +342,26 @@ public class GyulbitGachaMod implements ClientModInitializer {
             if (raw.startsWith("[GYULADM_BEGIN]|")) { handleAdmBegin(raw); return false; }
             if (raw.startsWith("[GYULADM_ITEM]|")) { handleAdmItem(raw); return false; }
             if (raw.startsWith("[GYULADM_END]|")) { handleAdmEnd(raw); return false; }
+
+            // === 5단계-A: 통합 레벨 프로토콜 ===
+            if (raw.startsWith("[GYULLV_BEGIN]|")) { handleLvBegin(raw); return false; }
+            if (raw.startsWith("[GYULLV_TOP]|")) { handleLvTop(raw); return false; }
+            if (raw.startsWith("[GYULLV_END]|")) { handleLvEnd(raw); return false; }
+
+            // === 5단계-A: 귤빛 뮤직 플레이어 프로토콜 ===
+            if (raw.startsWith("[GYULBGM_BEGIN]|")) { handleBgmBegin(raw); return false; }
+            if (raw.startsWith("[GYULBGM_TRACK]|")) { handleBgmTrack(raw); return false; }
+            if (raw.startsWith("[GYULBGM_END]|")) { handleBgmEnd(raw); return false; }
+
+            // === 5단계-A: 모험가 파티 프로토콜 ===
+            if (raw.startsWith("[GYULPTY_BEGIN]|")) { handlePtyBegin(raw); return false; }
+            if (raw.startsWith("[GYULPTY_MEM]|")) { handlePtyMem(raw); return false; }
+            if (raw.startsWith("[GYULPTY_END]|")) { handlePtyEnd(raw); return false; }
+
+            // === 5단계-A: 길드 통합 관리 프로토콜 ===
+            if (raw.startsWith("[GYULGLD_BEGIN]|")) { handleGldBegin(raw); return false; }
+            if (raw.startsWith("[GYULGLD_MEM]|")) { handleGldMem(raw); return false; }
+            if (raw.startsWith("[GYULGLD_END]|")) { handleGldEnd(raw); return false; }
 
             // 로딩 화면 진행 중에는 일반 채팅창 출력 완전 차단 (로딩 완료 후 정상 표시)
             if (!clientReadySent) {
@@ -1101,6 +1146,184 @@ public class GyulbitGachaMod implements ClientModInitializer {
                 playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.75f, 1.2f);
                 AdminConfigScreen sc = new AdminConfigScreen(copy, wn, wl, tl);
                 activeAdminScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
+        });
+    }
+
+    // ================= 5단계-A: 통합 레벨 패킷 =================
+    private void handleLvBegin(String raw) {
+        String[] p = raw.split("\\|", -1);
+        lvTopBuffer.clear();
+        if (p.length >= 12) {
+            lvBufLv = (int) parseLong(p[1], 1);
+            lvBufMax = (int) parseLong(p[2], 100);
+            lvBufXp = parseLong(p[3], 0);
+            lvBufReq = parseLong(p[4], 100);
+            lvBufRew = parseLong(p[5], 1000);
+            lvBufMon = parseLong(p[6], 0);
+            lvBufBank = parseLong(p[7], 0);
+            lvBufCash = parseLong(p[8], 0);
+            lvBufGuild = p[9];
+            lvBufPass = (int) parseLong(p[10], 0);
+            lvBufRank = (int) parseLong(p[11], 0);
+        }
+    }
+
+    private void handleLvTop(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 6) {
+            lvTopBuffer.add(new LevelScreen.LevelRankEntry(
+                    (int) parseLong(p[1], 1), p[2], (int) parseLong(p[3], 1),
+                    parseLong(p[4], 0), "1".equals(p[5])));
+        }
+    }
+
+    private void handleLvEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        List<LevelScreen.LevelRankEntry> copy = new ArrayList<>(lvTopBuffer);
+        int lv = lvBufLv, mx = lvBufMax, pt = lvBufPass, rk = lvBufRank;
+        long xp = lvBufXp, rq = lvBufReq, rw = lvBufRew, mn = lvBufMon, bk = lvBufBank, cs = lvBufCash;
+        String gn = lvBufGuild;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeLevelScreen != null) {
+                activeLevelScreen.updateData(lv, mx, xp, rq, rw, mn, bk, cs, gn, pt, rk, copy);
+            } else {
+                playSound(SoundEvents.PLAYER_LEVELUP, 0.65f, 1.35f);
+                LevelScreen sc = new LevelScreen(lv, mx, xp, rq, rw, mn, bk, cs, gn, pt, rk, copy);
+                activeLevelScreen = sc;
+                mc.gui.setScreen(sc);
+            }
+        });
+    }
+
+    // ================= 5단계-A: 귤빛 뮤직 플레이어 패킷 =================
+    private void handleBgmBegin(String raw) {
+        String[] p = raw.split("\\|", -1);
+        bgmBuffer.clear();
+        bgmPlayingBuf = (p.length >= 2) ? (int) parseLong(p[1], 0) : 0;
+        bgmModeBuf = (p.length >= 3 && !p[2].isEmpty()) ? p[2] : "repeat_all";
+        bgmVolBuf = (p.length >= 4) ? (int) parseLong(p[3], 70) : 70;
+    }
+
+    private void handleBgmTrack(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 5) {
+            bgmBuffer.add(new MusicPlayerScreen.TrackEntry(
+                    (int) parseLong(p[1], 1), p[2], p[3], (int) parseLong(p[4], 210)));
+        }
+    }
+
+    private void handleBgmEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        List<MusicPlayerScreen.TrackEntry> copy = new ArrayList<>(bgmBuffer);
+        int pid = bgmPlayingBuf, vol = bgmVolBuf;
+        String mode = bgmModeBuf;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeMusicScreen != null) {
+                activeMusicScreen.syncState(pid, mode, vol, copy, toast);
+            } else {
+                playSound(SoundEvents.NOTE_BLOCK_CHIME.value(), 0.7f, 1.25f);
+                MusicPlayerScreen sc = new MusicPlayerScreen(pid, mode, vol, copy);
+                activeMusicScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.syncState(pid, mode, vol, copy, toast);
+            }
+        });
+    }
+
+    // ================= 5단계-A: 모험가 파티 패킷 =================
+    private void handlePtyBegin(String raw) {
+        String[] p = raw.split("\\|", -1);
+        ptyBuffer.clear();
+        ptyInBuf = (p.length >= 2) && "1".equals(p[1]);
+        ptyLeaderBuf = (p.length >= 3) && "1".equals(p[2]);
+        ptyMaxBuf = (p.length >= 4) ? (int) parseLong(p[3], 6) : 6;
+        ptyPendingBuf = (p.length >= 5) ? p[4] : "";
+    }
+
+    private void handlePtyMem(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 6) {
+            ptyBuffer.add(new PartyScreen.PartyMember(
+                    p[1], "1".equals(p[2]), "1".equals(p[3]), p[4], (int) parseLong(p[5], 20)));
+        }
+    }
+
+    private void handlePtyEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        boolean celeb = (p.length >= 5) && "1".equals(p[4]);
+        List<PartyScreen.PartyMember> copy = new ArrayList<>(ptyBuffer);
+        boolean inP = ptyInBuf, amL = ptyLeaderBuf;
+        int mx = ptyMaxBuf;
+        String pend = ptyPendingBuf;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activePartyScreen != null) {
+                activePartyScreen.syncState(inP, amL, mx, pend, copy, toast, isErr, celeb);
+            } else {
+                playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.7f, 1.2f);
+                PartyScreen sc = new PartyScreen(inP, amL, mx, pend, copy);
+                activePartyScreen = sc;
+                mc.gui.setScreen(sc);
+                if (!toast.isEmpty()) sc.showToast(toast, isErr);
+            }
+        });
+    }
+
+    // ================= 5단계-A: 길드 통합 관리 패킷 =================
+    private void handleGldBegin(String raw) {
+        String[] p = raw.split("\\|", -1);
+        gldBuffer.clear();
+        if (p.length >= 11) {
+            gldInBuf = "1".equals(p[1]);
+            gldLeaderBuf = "1".equals(p[2]);
+            gldOfficerBuf = "1".equals(p[3]);
+            gldNameBuf = p[4];
+            gldLvBuf = (int) parseLong(p[5], 1);
+            gldMaxBuf = (int) parseLong(p[6], 10);
+            gldBankBuf = parseLong(p[7], 0);
+            gldNextCostBuf = parseLong(p[8], 0);
+            gldBuffBuf = p[9];
+            gldPendingBuf = p[10];
+        }
+    }
+
+    private void handleGldMem(String raw) {
+        String[] p = raw.split("\\|", -1);
+        if (p.length >= 4) {
+            gldBuffer.add(new GuildScreen.GuildMember(p[1], p[2], "1".equals(p[3])));
+        }
+    }
+
+    private void handleGldEnd(String raw) {
+        String[] p = raw.split("\\|", -1);
+        boolean open = (p.length >= 2) && "1".equals(p[1]);
+        String toast = (p.length >= 3) ? p[2] : "";
+        boolean isErr = (p.length >= 4) && "1".equals(p[3]);
+        boolean celeb = (p.length >= 5) && "1".equals(p[4]);
+        List<GuildScreen.GuildMember> copy = new ArrayList<>(gldBuffer);
+        boolean inG = gldInBuf, isL = gldLeaderBuf, isO = gldOfficerBuf;
+        String gn = gldNameBuf, bd = gldBuffBuf, pg = gldPendingBuf;
+        int lv = gldLvBuf, mx = gldMaxBuf;
+        long bk = gldBankBuf, nc = gldNextCostBuf;
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (!open && activeGuildScreen != null) {
+                activeGuildScreen.syncState(inG, isL, isO, gn, lv, mx, bk, nc, bd, pg, copy, toast, isErr, celeb);
+            } else {
+                playSound(SoundEvents.UI_TOAST_IN, 0.7f, 1.2f);
+                GuildScreen sc = new GuildScreen(inG, isL, isO, gn, lv, mx, bk, nc, bd, pg, copy);
+                activeGuildScreen = sc;
                 mc.gui.setScreen(sc);
                 if (!toast.isEmpty()) sc.showToast(toast, isErr);
             }
